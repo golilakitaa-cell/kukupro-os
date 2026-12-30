@@ -1,58 +1,200 @@
 import React, { useEffect, useState } from "react";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+} from "firebase/firestore";
+import { db } from "./firebase.js";
 import SmartDailyLogAuto from "./components/SmartDailyLogAuto.jsx";
 
 const LOGS_KEY = "kukupro_smart_logs_v1";
 const MEMBERS_KEY = "kukupro_members_v1";
 const ADMIN_PIN_KEY = "kukupro_admin_pin_v1";
 const SESSION_KEY = "kukupro_session_v1";
+const LANG_KEY = "kukupro_lang_v1";
+const SYNC_QUEUE_KEY = "kukupro_sync_queue_v1";
 
 const PAYMENT_INFO = [
   {
     id: "mpesa",
-    label: "Lipa kwa M-Pesa",
+    labelSw: "Lipa kwa M-Pesa",
+    labelEn: "Pay via M-Pesa",
     value: "36926979",
     holder: "KukuPro OS",
-    note: "Mitandao yote / M-Pesa",
+    noteSw: "Mitandao yote / M-Pesa",
+    noteEn: "All networks / M-Pesa",
   },
   {
     id: "airtel",
-    label: "Airtel Money / TIPS",
+    labelSw: "Airtel Money / TIPS",
+    labelEn: "Airtel Money / TIPS",
     value: "149388858",
     holder: "ISDORY MASALU",
-    note: "Simu mitandao yote au benki",
+    noteSw: "Simu mitandao yote au benki",
+    noteEn: "Mobile networks or bank",
   },
   {
     id: "mixx",
-    label: "Mixx by Yas / TIPS",
+    labelSw: "Mixx by Yas / TIPS",
+    labelEn: "Mixx by Yas / TIPS",
     value: "43670663",
     holder: "ISDORY ROBERT MASALU",
-    note: "Scan QR au Lipa kwa simu / Benki",
+    noteSw: "Scan QR au Lipa kwa simu / Benki",
+    noteEn: "Scan QR or pay via phone / bank",
   },
   {
     id: "usd",
-    label: "USD Account",
+    labelSw: "USD Account",
+    labelEn: "USD Account",
     value: "5528215076246",
     holder: "ISDORY ROBERT MASALU",
-    note: "Malipo ya kimataifa (USD)",
+    noteSw: "Malipo ya kimataifa (USD)",
+    noteEn: "International payments (USD)",
   },
 ];
 
-function PaymentBox({ copiedKey, onCopy }) {
+const COPY = {
+  sw: {
+    subtitle: "Jisajili au Ingia kufungua Dashboard",
+    login: "Login",
+    register: "Jisajili",
+    admin: "Admin",
+    welcome: "Karibu",
+    install: "Install",
+    logout: "Toka",
+    smartLog: "Smart Log",
+    history: "Historia",
+    membership: "Uanachama",
+    eggs: "Mayai",
+    sales: "Mauzo",
+    expense: "Gharama",
+    profit: "Faida",
+    birds: "Kuku",
+    deaths: "Vifo",
+    noLogs: "Hakuna rekodi zilizohifadhiwa bado.",
+    phonePh: "Namba ya simu (mf. 0719...)",
+    pinPh: "PIN yako",
+    createPinPh: "Tengeneza PIN (angalau 4)",
+    defaultPinPh: "PIN (default 1234)",
+    fullNamePh: "Jina kamili",
+    txRefPh: "Namba ya muamala / Kumbukumbu",
+    enterDashboard: "Ingia Dashboard",
+    submitRegister: "Tuma Usajili",
+    submitMembership: "Tuma Ombi la Uanachama",
+    openAdmin: "Fungua Admin",
+    adminPinPh: "PIN ya Admin",
+    adminLoginTitle: "Ingia Admin",
+    memberMgmt: "Usimamizi wa Wanachama",
+    close: "Funga",
+    noMembers: "Hakuna maombi ya wanachama bado.",
+    changeAdminPin: "Badilisha Admin PIN:",
+    paymentTitle: "Maelezo ya Malipo (Uanachama)",
+    paymentDesc:
+      "Vifurushi: 10,000 TZS/mwezi au 100,000 TZS/mwaka. Lipa kisha weka namba ya muamala.",
+    planMonth: "Mwezi (10,000 TZS)",
+    planYear: "Mwaka (100,000 TZS)",
+    copy: "Copy",
+    copied: "Imenakiliwa",
+    errFillAuth: "Jaza jina, simu, na PIN (angalau tarakimu 4).",
+    errExists: "Namba hii tayari imesajiliwa. Tumia Login.",
+    okRegistered: "Usajili umetumwa! Admin akisha-approve utaweza kuingia.",
+    errInvalidCreds: "Namba ya simu au PIN si sahihi.",
+    errPending: "Akaunti bado ni Pending. Subiri Admin a-approve.",
+    errAdminPin: "PIN ya Admin si sahihi.",
+    active: "Active",
+    approve: "Approve",
+    cloudOnline: "Firebase Sync",
+    cloudOffline: "Offline Backup",
+  },
+  en: {
+    subtitle: "Register or Sign in to open Dashboard",
+    login: "Login",
+    register: "Register",
+    admin: "Admin",
+    welcome: "Welcome",
+    install: "Install",
+    logout: "Logout",
+    smartLog: "Smart Log",
+    history: "History",
+    membership: "Membership",
+    eggs: "Eggs",
+    sales: "Sales",
+    expense: "Expenses",
+    profit: "Profit",
+    birds: "Birds",
+    deaths: "Deaths",
+    noLogs: "No records saved yet.",
+    phonePh: "Phone number (e.g. 0719...)",
+    pinPh: "Your PIN",
+    createPinPh: "Create PIN (at least 4 digits)",
+    defaultPinPh: "PIN (default 1234)",
+    fullNamePh: "Full name",
+    txRefPh: "Transaction / Reference ID",
+    enterDashboard: "Enter Dashboard",
+    submitRegister: "Submit Registration",
+    submitMembership: "Submit Membership Request",
+    openAdmin: "Unlock Admin",
+    adminPinPh: "Admin PIN",
+    adminLoginTitle: "Admin Login",
+    memberMgmt: "Member Management",
+    close: "Lock",
+    noMembers: "No membership requests yet.",
+    changeAdminPin: "Change Admin PIN:",
+    paymentTitle: "Payment Details (Membership)",
+    paymentDesc:
+      "Plans: 10,000 TZS/month or 100,000 TZS/year. Pay then enter your transaction ID.",
+    planMonth: "Monthly (10,000 TZS)",
+    planYear: "Annual (100,000 TZS)",
+    copy: "Copy",
+    copied: "Copied",
+    errFillAuth: "Enter full name, phone, and PIN (at least 4 digits).",
+    errExists: "This phone number is already registered. Use Login.",
+    okRegistered: "Registration sent! You can sign in once Admin approves.",
+    errInvalidCreds: "Invalid phone number or PIN.",
+    errPending: "Account is still Pending. Wait for Admin approval.",
+    errAdminPin: "Invalid Admin PIN.",
+    active: "Active",
+    approve: "Approve",
+    cloudOnline: "Firebase Sync",
+    cloudOffline: "Offline Backup",
+  },
+};
+
+function readJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function writeJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (_) {}
+}
+
+function PaymentBox({ lang, t, copiedKey, onCopy }) {
   return (
     <div style={ui.payCard}>
-      <div style={ui.payTitle}>Maelezo ya Malipo (Uanachama)</div>
-      <div style={ui.muted}>
-        Vifurushi: <strong>10,000 TZS/mwezi</strong> au{" "}
-        <strong>100,000 TZS/mwaka</strong>. Lipa kisha weka namba ya muamala.
-      </div>
+      <div style={ui.payTitle}>{t.paymentTitle}</div>
+      <div style={ui.muted}>{t.paymentDesc}</div>
       <div style={ui.payGrid}>
         {PAYMENT_INFO.map((item) => (
           <div key={item.id} style={ui.payItem}>
             <div style={{ display: "grid", gap: 2 }}>
-              <span style={ui.payLabel}>{item.label}</span>
+              <span style={ui.payLabel}>
+                {lang === "en" ? item.labelEn : item.labelSw}
+              </span>
               <strong style={ui.payValue}>{item.value}</strong>
               <span style={ui.payMeta}>
-                {item.holder} • {item.note}
+                {item.holder} • {lang === "en" ? item.noteEn : item.noteSw}
               </span>
             </div>
             <button
@@ -60,7 +202,7 @@ function PaymentBox({ copiedKey, onCopy }) {
               onClick={() => onCopy(item.id, item.value)}
               style={ui.copyBtn}
             >
-              {copiedKey === item.id ? "Imenakiliwa" : "Copy"}
+              {copiedKey === item.id ? t.copied : t.copy}
             </button>
           </div>
         ))}
@@ -69,19 +211,46 @@ function PaymentBox({ copiedKey, onCopy }) {
   );
 }
 
+function LangSwitch({ lang, onChange }) {
+  return (
+    <div style={ui.langSwitch}>
+      <button
+        type="button"
+        onClick={() => onChange("sw")}
+        style={lang === "sw" ? ui.langActive : ui.langBtn}
+      >
+        SW
+      </button>
+      <button
+        type="button"
+        onClick={() => onChange("en")}
+        style={lang === "en" ? ui.langActive : ui.langBtn}
+      >
+        EN
+      </button>
+    </div>
+  );
+}
+
 export default function App() {
+  const [lang, setLang] = useState(() => {
+    try {
+      return localStorage.getItem(LANG_KEY) === "en" ? "en" : "sw";
+    } catch (_) {
+      return "sw";
+    }
+  });
+  const t = COPY[lang] || COPY.sw;
+
   const [tab, setTab] = useState("log");
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [installed, setInstalled] = useState(false);
   const [copiedKey, setCopiedKey] = useState("");
+  const [cloudStatus, setCloudStatus] = useState("offline"); // "online" | "offline"
 
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
-    } catch (_) {
-      return null;
-    }
-  });
+  const [currentUser, setCurrentUser] = useState(() =>
+    readJson(SESSION_KEY, null)
+  );
 
   // Auth screen states
   const [authMode, setAuthMode] = useState("login"); // "login" | "register" | "admin"
@@ -92,21 +261,8 @@ export default function App() {
   const [authTxRef, setAuthTxRef] = useState("");
   const [authMsg, setAuthMsg] = useState({ type: "", text: "" });
 
-  const [logs, setLogs] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(LOGS_KEY) || "[]");
-    } catch (_) {
-      return [];
-    }
-  });
-
-  const [members, setMembers] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(MEMBERS_KEY) || "[]");
-    } catch (_) {
-      return [];
-    }
-  });
+  const [logs, setLogs] = useState(() => readJson(LOGS_KEY, []));
+  const [members, setMembers] = useState(() => readJson(MEMBERS_KEY, []));
 
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [adminInput, setAdminInput] = useState("");
@@ -118,26 +274,107 @@ export default function App() {
     }
   });
 
-  // Form states inside Uanachama tab
+  // Form states inside Membership tab
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
   const [plan, setPlan] = useState("Mwezi (10,000 TZS)");
   const [txRef, setTxRef] = useState("");
 
+  const queueOp = (op) => {
+    const queue = readJson(SYNC_QUEUE_KEY, []);
+    queue.push({ ...op, queuedAt: Date.now() });
+    writeJson(SYNC_QUEUE_KEY, queue);
+  };
+
+  const flushQueue = async () => {
+    if (!db) return;
+    const queue = readJson(SYNC_QUEUE_KEY, []);
+    if (!queue.length) return;
+    const remaining = [];
+    for (const op of queue) {
+      try {
+        if (op.type === "set") {
+          await setDoc(doc(db, op.col, op.id), op.data, { merge: true });
+        } else if (op.type === "update") {
+          await updateDoc(doc(db, op.col, op.id), op.data);
+        }
+      } catch (_) {
+        remaining.push(op);
+      }
+    }
+    writeJson(SYNC_QUEUE_KEY, remaining);
+  };
+
+  const loadFromFirebase = async () => {
+    if (!db) return;
+    try {
+      await flushQueue();
+
+      const membersSnap = await getDocs(collection(db, "members"));
+      const cloudMembers = membersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (cloudMembers.length) {
+        cloudMembers.sort((a, b) =>
+          String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+        );
+        setMembers(cloudMembers);
+        writeJson(MEMBERS_KEY, cloudMembers);
+      }
+
+      let cloudLogs = [];
+      try {
+        const logsSnap = await getDocs(
+          query(collection(db, "smart_logs"), orderBy("date", "desc"))
+        );
+        cloudLogs = logsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      } catch (_) {
+        const logsSnap = await getDocs(collection(db, "smart_logs"));
+        cloudLogs = logsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      }
+      if (cloudLogs.length) {
+        setLogs(cloudLogs);
+        writeJson(LOGS_KEY, cloudLogs);
+      }
+
+      const pinSnap = await getDoc(doc(db, "config", "admin"));
+      if (pinSnap.exists() && pinSnap.data()?.pin) {
+        const cloudPin = String(pinSnap.data().pin);
+        setAdminPin(cloudPin);
+        try {
+          localStorage.setItem(ADMIN_PIN_KEY, cloudPin);
+        } catch (_) {}
+      }
+
+      setCloudStatus("online");
+    } catch (_) {
+      setCloudStatus("offline");
+    }
+  };
+
   useEffect(() => {
+    loadFromFirebase();
+    const onOnline = () => loadFromFirebase();
     const onBeforeInstall = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
     };
     const onInstalled = () => setInstalled(true);
+    window.addEventListener("online", onOnline);
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
+      window.removeEventListener("online", onOnline);
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
+
+  const handleLangChange = (nextLang) => {
+    setLang(nextLang);
+    try {
+      localStorage.setItem(LANG_KEY, nextLang);
+    } catch (_) {}
+  };
 
   const handleCopy = async (id, text) => {
     try {
@@ -156,19 +393,9 @@ export default function App() {
     } catch (_) {}
   };
 
-  const saveMembers = (updated) => {
-    setMembers(updated);
-    try {
-      localStorage.setItem(MEMBERS_KEY, JSON.stringify(updated));
-    } catch (_) {}
-  };
-
   const saveSession = (user) => {
     setCurrentUser(user);
-    try {
-      if (user) localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-      else localStorage.removeItem(SESSION_KEY);
-    } catch (_) {}
+    writeJson(SESSION_KEY, user);
   };
 
   const triggerInstall = async () => {
@@ -178,17 +405,35 @@ export default function App() {
     setDeferredPrompt(null);
   };
 
-  const handleSavedLog = (payload) => {
-    setLogs((prev) => {
-      const next = [payload, ...prev];
-      try {
-        localStorage.setItem(LOGS_KEY, JSON.stringify(next));
-      } catch (_) {}
-      return next;
-    });
+  const persistMember = async (entry) => {
+    const updated = [entry, ...members];
+    setMembers(updated);
+    writeJson(MEMBERS_KEY, updated);
+    try {
+      await setDoc(doc(db, "members", entry.id), entry, { merge: true });
+      setCloudStatus("online");
+    } catch (_) {
+      setCloudStatus("offline");
+      queueOp({ type: "set", col: "members", id: entry.id, data: entry });
+    }
   };
 
-  const handleAuthRegister = (e) => {
+  const handleSavedLog = async (payload) => {
+    const id = payload.id || `log_${Date.now()}`;
+    const item = { ...payload, id, userId: currentUser?.id || "guest" };
+    const updated = [item, ...logs];
+    setLogs(updated);
+    writeJson(LOGS_KEY, updated);
+    try {
+      await setDoc(doc(db, "smart_logs", id), item, { merge: true });
+      setCloudStatus("online");
+    } catch (_) {
+      setCloudStatus("offline");
+      queueOp({ type: "set", col: "smart_logs", id, data: item });
+    }
+  };
+
+  const handleAuthRegister = async (e) => {
     e.preventDefault();
     setAuthMsg({ type: "", text: "" });
 
@@ -197,18 +442,12 @@ export default function App() {
     const cleanPin = authPin.trim();
 
     if (!cleanName || !cleanPhone || cleanPin.length < 4) {
-      setAuthMsg({
-        type: "error",
-        text: "Jaza jina, simu, na PIN (angalau tarakimu 4).",
-      });
+      setAuthMsg({ type: "error", text: t.errFillAuth });
       return;
     }
 
     if (members.some((m) => m.phone === cleanPhone)) {
-      setAuthMsg({
-        type: "error",
-        text: "Namba hii tayari imesajiliwa. Tumia Login.",
-      });
+      setAuthMsg({ type: "error", text: t.errExists });
       return;
     }
 
@@ -223,15 +462,12 @@ export default function App() {
       createdAt: new Date().toISOString().slice(0, 10),
     };
 
-    saveMembers([newMember, ...members]);
+    await persistMember(newMember);
     setAuthName("");
     setAuthPin("");
     setAuthTxRef("");
     setAuthMode("login");
-    setAuthMsg({
-      type: "success",
-      text: "Usajili umetumwa! Admin akisha-approve utaweza kuingia.",
-    });
+    setAuthMsg({ type: "success", text: t.okRegistered });
   };
 
   const handleAuthLogin = (e) => {
@@ -246,14 +482,11 @@ export default function App() {
     );
 
     if (!user) {
-      setAuthMsg({ type: "error", text: "Namba ya simu au PIN si sahihi." });
+      setAuthMsg({ type: "error", text: t.errInvalidCreds });
       return;
     }
     if (user.status !== "Active") {
-      setAuthMsg({
-        type: "error",
-        text: "Akaunti bado ni Pending. Subiri Admin a-approve.",
-      });
+      setAuthMsg({ type: "error", text: t.errPending });
       return;
     }
 
@@ -264,7 +497,7 @@ export default function App() {
     e.preventDefault();
     setAuthMsg({ type: "", text: "" });
     if (authPin.trim() !== adminPin) {
-      setAuthMsg({ type: "error", text: "PIN ya Admin si sahihi." });
+      setAuthMsg({ type: "error", text: t.errAdminPin });
       return;
     }
     setAdminUnlocked(true);
@@ -277,7 +510,7 @@ export default function App() {
     });
   };
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
     if (!fullName.trim() || !phone.trim()) return;
     const entry = {
@@ -290,7 +523,7 @@ export default function App() {
       status: "Pending",
       createdAt: new Date().toISOString().slice(0, 10),
     };
-    saveMembers([entry, ...members]);
+    await persistMember(entry);
     setFullName("");
     setPhone("");
     setPin("");
@@ -298,19 +531,53 @@ export default function App() {
     setTab("admin");
   };
 
-  const toggleApprove = (id) => {
+  const toggleApprove = async (id) => {
+    const target = members.find((m) => m.id === id);
+    const nextStatus = target?.status === "Active" ? "Pending" : "Active";
     const updated = members.map((m) =>
-      m.id === id
-        ? { ...m, status: m.status === "Active" ? "Pending" : "Active" }
-        : m
+      m.id === id ? { ...m, status: nextStatus } : m
     );
-    saveMembers(updated);
+    setMembers(updated);
+    writeJson(MEMBERS_KEY, updated);
+    try {
+      await updateDoc(doc(db, "members", id), { status: nextStatus });
+      setCloudStatus("online");
+    } catch (_) {
+      setCloudStatus("offline");
+      queueOp({
+        type: "update",
+        col: "members",
+        id,
+        data: { status: nextStatus },
+      });
+    }
+  };
+
+  const handleAdminPinChange = async (nextPin) => {
+    setAdminPin(nextPin);
+    try {
+      localStorage.setItem(ADMIN_PIN_KEY, nextPin);
+    } catch (_) {}
+    try {
+      await setDoc(doc(db, "config", "admin"), { pin: nextPin }, { merge: true });
+      setCloudStatus("online");
+    } catch (_) {
+      setCloudStatus("offline");
+      queueOp({ type: "set", col: "config", id: "admin", data: { pin: nextPin } });
+    }
   };
 
   if (!currentUser) {
     return (
       <div style={ui.authPage}>
         <div style={ui.authBox}>
+          <div style={ui.authTopBar}>
+            <LangSwitch lang={lang} onChange={handleLangChange} />
+            <span style={cloudStatus === "online" ? ui.badgeOn : ui.badgeOff}>
+              {cloudStatus === "online" ? t.cloudOnline : t.cloudOffline}
+            </span>
+          </div>
+
           <div style={{ textAlign: "center", display: "grid", gap: 4 }}>
             <img
               src="/icon.svg"
@@ -322,7 +589,7 @@ export default function App() {
             <h1 style={{ margin: 0, fontSize: 22, color: "#14532d" }}>
               KukuPro OS
             </h1>
-            <div style={ui.muted}>Jisajili au Ingia kufungua Dashboard</div>
+            <div style={ui.muted}>{t.subtitle}</div>
           </div>
 
           <div style={ui.authTabs}>
@@ -334,7 +601,7 @@ export default function App() {
               }}
               style={authMode === "login" ? ui.tabActive : ui.tab}
             >
-              Login
+              {t.login}
             </button>
             <button
               type="button"
@@ -344,7 +611,7 @@ export default function App() {
               }}
               style={authMode === "register" ? ui.tabActive : ui.tab}
             >
-              Jisajili
+              {t.register}
             </button>
             <button
               type="button"
@@ -354,7 +621,7 @@ export default function App() {
               }}
               style={authMode === "admin" ? ui.tabActive : ui.tab}
             >
-              Admin
+              {t.admin}
             </button>
           </div>
 
@@ -368,7 +635,7 @@ export default function App() {
             <form onSubmit={handleAuthLogin} style={{ display: "grid", gap: 10 }}>
               <input
                 type="tel"
-                placeholder="Namba ya simu (mf. 0719...)"
+                placeholder={t.phonePh}
                 value={authPhone}
                 onChange={(e) => setAuthPhone(e.target.value)}
                 style={ui.input}
@@ -376,14 +643,14 @@ export default function App() {
               />
               <input
                 type="password"
-                placeholder="PIN yako"
+                placeholder={t.pinPh}
                 value={authPin}
                 onChange={(e) => setAuthPin(e.target.value)}
                 style={ui.input}
                 required
               />
               <button type="submit" style={ui.btn}>
-                Ingia Dashboard
+                {t.enterDashboard}
               </button>
             </form>
           )}
@@ -393,9 +660,14 @@ export default function App() {
               onSubmit={handleAuthRegister}
               style={{ display: "grid", gap: 10 }}
             >
-              <PaymentBox copiedKey={copiedKey} onCopy={handleCopy} />
+              <PaymentBox
+                lang={lang}
+                t={t}
+                copiedKey={copiedKey}
+                onCopy={handleCopy}
+              />
               <input
-                placeholder="Jina kamili"
+                placeholder={t.fullNamePh}
                 value={authName}
                 onChange={(e) => setAuthName(e.target.value)}
                 style={ui.input}
@@ -403,7 +675,7 @@ export default function App() {
               />
               <input
                 type="tel"
-                placeholder="Namba ya simu"
+                placeholder={t.phonePh}
                 value={authPhone}
                 onChange={(e) => setAuthPhone(e.target.value)}
                 style={ui.input}
@@ -411,7 +683,7 @@ export default function App() {
               />
               <input
                 type="password"
-                placeholder="Tengeneza PIN (angalau 4)"
+                placeholder={t.createPinPh}
                 value={authPin}
                 onChange={(e) => setAuthPin(e.target.value)}
                 style={ui.input}
@@ -422,17 +694,17 @@ export default function App() {
                 onChange={(e) => setAuthPlan(e.target.value)}
                 style={ui.input}
               >
-                <option>Mwezi (10,000 TZS)</option>
-                <option>Mwaka (100,000 TZS)</option>
+                <option value="Mwezi (10,000 TZS)">{t.planMonth}</option>
+                <option value="Mwaka (100,000 TZS)">{t.planYear}</option>
               </select>
               <input
-                placeholder="Namba ya muamala / Kumbukumbu"
+                placeholder={t.txRefPh}
                 value={authTxRef}
                 onChange={(e) => setAuthTxRef(e.target.value)}
                 style={ui.input}
               />
               <button type="submit" style={ui.btn}>
-                Tuma Usajili
+                {t.submitRegister}
               </button>
             </form>
           )}
@@ -444,16 +716,22 @@ export default function App() {
             >
               <input
                 type="password"
-                placeholder="PIN ya Admin"
+                placeholder={t.adminPinPh}
                 value={authPin}
                 onChange={(e) => setAuthPin(e.target.value)}
                 style={ui.input}
                 required
               />
               <button type="submit" style={ui.btn}>
-                Fungua Admin
+                {t.openAdmin}
               </button>
             </form>
+          )}
+
+          {!installed && deferredPrompt && (
+            <button type="button" onClick={triggerInstall} style={ui.installWide}>
+              {t.install} KukuPro OS
+            </button>
           )}
         </div>
       </div>
@@ -477,13 +755,17 @@ export default function App() {
           />
           <div>
             <h1 style={ui.h1}>KukuPro OS</h1>
-            <div style={ui.sub}>Karibu, {currentUser.fullName}</div>
+            <div style={ui.sub}>
+              {t.welcome}, {currentUser.fullName} •{" "}
+              {cloudStatus === "online" ? t.cloudOnline : t.cloudOffline}
+            </div>
           </div>
         </div>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <LangSwitch lang={lang} onChange={handleLangChange} />
           {!installed && deferredPrompt && (
             <button onClick={triggerInstall} style={ui.installBtn}>
-              Install
+              {t.install}
             </button>
           )}
           <button
@@ -493,7 +775,7 @@ export default function App() {
             }}
             style={ui.installBtn}
           >
-            Toka
+            {t.logout}
           </button>
         </div>
       </header>
@@ -503,25 +785,25 @@ export default function App() {
           onClick={() => setTab("log")}
           style={tab === "log" ? ui.tabActive : ui.tab}
         >
-          Smart Log
+          {t.smartLog}
         </button>
         <button
           onClick={() => setTab("history")}
           style={tab === "history" ? ui.tabActive : ui.tab}
         >
-          Historia ({logs.length})
+          {t.history} ({logs.length})
         </button>
         <button
           onClick={() => setTab("join")}
           style={tab === "join" ? ui.tabActive : ui.tab}
         >
-          Uanachama
+          {t.membership}
         </button>
         <button
           onClick={() => setTab("admin")}
           style={tab === "admin" ? ui.tabActive : ui.tab}
         >
-          Admin
+          {t.admin}
         </button>
       </nav>
 
@@ -530,43 +812,46 @@ export default function App() {
           <>
             <div style={ui.kpiGrid}>
               <div style={ui.kpi}>
-                <span>Mayai</span>
+                <span>{t.eggs}</span>
                 <strong>{totalEggs}</strong>
               </div>
               <div style={ui.kpi}>
-                <span>Mauzo</span>
+                <span>{t.sales}</span>
                 <strong>{totalSales.toLocaleString()}</strong>
               </div>
               <div style={ui.kpi}>
-                <span>Gharama</span>
+                <span>{t.expense}</span>
                 <strong>{totalExpense.toLocaleString()}</strong>
               </div>
             </div>
-            <SmartDailyLogAuto onSaveLog={handleSavedLog} />
+            <SmartDailyLogAuto onSaveLog={handleSavedLog} lang={lang} />
           </>
         )}
 
         {tab === "history" && (
           <div style={ui.card}>
-            <h3 style={ui.h3}>Historia ya Rekodi</h3>
+            <h3 style={ui.h3}>{t.history}</h3>
             {logs.length === 0 ? (
-              <p style={ui.muted}>Hakuna rekodi zilizohifadhiwa bado.</p>
+              <p style={ui.muted}>{t.noLogs}</p>
             ) : (
               logs.map((l) => (
                 <div key={l.id} style={ui.rowCard}>
                   <div>
-                    <strong>{l.date}</strong> • Kuku: {l.totalBirdsAfter}
+                    <strong>{l.date}</strong> • {t.birds}: {l.totalBirdsAfter}
                     {l.mortality && (
                       <div style={ui.warn}>
-                        Vifo: {l.mortality.qty} ({l.mortality.batchName} —{" "}
+                        {t.deaths}: {l.mortality.qty} ({l.mortality.batchName} —{" "}
                         {l.mortality.ageAtDeath})
                       </div>
                     )}
                   </div>
                   <div style={{ textAlign: "right", fontSize: 12 }}>
-                    <div>Mayai: {l.eggs}</div>
                     <div>
-                      Faida: {(l.salesTzs - l.expenseTzs).toLocaleString()} TZS
+                      {t.eggs}: {l.eggs}
+                    </div>
+                    <div>
+                      {t.profit}:{" "}
+                      {(l.salesTzs - l.expenseTzs).toLocaleString()} TZS
                     </div>
                   </div>
                 </div>
@@ -577,17 +862,22 @@ export default function App() {
 
         {tab === "join" && (
           <form onSubmit={handleRegister} style={ui.card}>
-            <h3 style={ui.h3}>Usajili & Malipo</h3>
-            <PaymentBox copiedKey={copiedKey} onCopy={handleCopy} />
+            <h3 style={ui.h3}>{t.membership}</h3>
+            <PaymentBox
+              lang={lang}
+              t={t}
+              copiedKey={copiedKey}
+              onCopy={handleCopy}
+            />
             <input
-              placeholder="Jina kamili"
+              placeholder={t.fullNamePh}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               style={ui.input}
               required
             />
             <input
-              placeholder="Namba ya simu"
+              placeholder={t.phonePh}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               style={ui.input}
@@ -595,7 +885,7 @@ export default function App() {
             />
             <input
               type="password"
-              placeholder="PIN (default 1234)"
+              placeholder={t.defaultPinPh}
               value={pin}
               onChange={(e) => setPin(e.target.value)}
               style={ui.input}
@@ -605,17 +895,17 @@ export default function App() {
               onChange={(e) => setPlan(e.target.value)}
               style={ui.input}
             >
-              <option>Mwezi (10,000 TZS)</option>
-              <option>Mwaka (100,000 TZS)</option>
+              <option value="Mwezi (10,000 TZS)">{t.planMonth}</option>
+              <option value="Mwaka (100,000 TZS)">{t.planYear}</option>
             </select>
             <input
-              placeholder="Namba ya muamala"
+              placeholder={t.txRefPh}
               value={txRef}
               onChange={(e) => setTxRef(e.target.value)}
               style={ui.input}
             />
             <button type="submit" style={ui.btn}>
-              Tuma Ombi la Uanachama
+              {t.submitMembership}
             </button>
           </form>
         )}
@@ -624,10 +914,10 @@ export default function App() {
           <div style={ui.card}>
             {!adminUnlocked ? (
               <>
-                <h3 style={ui.h3}>Ingia Admin</h3>
+                <h3 style={ui.h3}>{t.adminLoginTitle}</h3>
                 <input
                   type="password"
-                  placeholder="Weka PIN ya Admin"
+                  placeholder={t.adminPinPh}
                   value={adminInput}
                   onChange={(e) => setAdminInput(e.target.value)}
                   style={ui.input}
@@ -638,22 +928,22 @@ export default function App() {
                   }}
                   style={ui.btn}
                 >
-                  Fungua Admin
+                  {t.openAdmin}
                 </button>
               </>
             ) : (
               <>
                 <div style={ui.rowBetween}>
-                  <h3 style={ui.h3}>Usimamizi wa Wanachama</h3>
+                  <h3 style={ui.h3}>{t.memberMgmt}</h3>
                   <button
                     onClick={() => setAdminUnlocked(false)}
                     style={ui.smallBtn}
                   >
-                    Funga
+                    {t.close}
                   </button>
                 </div>
                 {members.length === 0 ? (
-                  <p style={ui.muted}>Hakuna maombi ya wanachama bado.</p>
+                  <p style={ui.muted}>{t.noMembers}</p>
                 ) : (
                   members.map((m) => (
                     <div key={m.id} style={ui.rowCard}>
@@ -667,21 +957,16 @@ export default function App() {
                         onClick={() => toggleApprove(m.id)}
                         style={ui.smallBtn}
                       >
-                        {m.status === "Active" ? "Active" : "Approve"}
+                        {m.status === "Active" ? t.active : t.approve}
                       </button>
                     </div>
                   ))
                 )}
                 <div style={{ marginTop: 10 }}>
-                  <label style={ui.muted}>Badilisha Admin PIN:</label>
+                  <label style={ui.muted}>{t.changeAdminPin}</label>
                   <input
                     value={adminPin}
-                    onChange={(e) => {
-                      setAdminPin(e.target.value);
-                      try {
-                        localStorage.setItem(ADMIN_PIN_KEY, e.target.value);
-                      } catch (_) {}
-                    }}
+                    onChange={(e) => handleAdminPinChange(e.target.value)}
                     style={ui.input}
                   />
                 </div>
@@ -713,6 +998,55 @@ const ui = {
     border: "1px solid #bbf7d0",
     display: "grid",
     gap: 12,
+  },
+  authTopBar: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+  },
+  badgeOn: {
+    background: "#dcfce7",
+    color: "#166534",
+    fontSize: 11,
+    fontWeight: 700,
+    padding: "4px 8px",
+    borderRadius: 999,
+  },
+  badgeOff: {
+    background: "#fef3c7",
+    color: "#92400e",
+    fontSize: 11,
+    fontWeight: 700,
+    padding: "4px 8px",
+    borderRadius: 999,
+  },
+  langSwitch: {
+    display: "inline-flex",
+    background: "#dcfce7",
+    borderRadius: 8,
+    padding: 2,
+    gap: 2,
+  },
+  langBtn: {
+    border: 0,
+    background: "transparent",
+    color: "#14532d",
+    fontWeight: 700,
+    fontSize: 11,
+    padding: "5px 8px",
+    borderRadius: 6,
+    cursor: "pointer",
+  },
+  langActive: {
+    border: 0,
+    background: "#14532d",
+    color: "#fff",
+    fontWeight: 700,
+    fontSize: 11,
+    padding: "5px 8px",
+    borderRadius: 6,
+    cursor: "pointer",
   },
   authTabs: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 },
   errBox: {
@@ -765,6 +1099,16 @@ const ui = {
     cursor: "pointer",
     flexShrink: 0,
   },
+  installWide: {
+    padding: 10,
+    borderRadius: 10,
+    border: "1px solid #bbf7d0",
+    background: "#dcfce7",
+    color: "#14532d",
+    fontWeight: 700,
+    cursor: "pointer",
+    fontSize: 13,
+  },
   page: {
     minHeight: "100vh",
     background: "#f0fdf4",
@@ -778,6 +1122,7 @@ const ui = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
   },
   brandRow: { display: "flex", alignItems: "center", gap: 10 },
   h1: { margin: 0, fontSize: 18 },
