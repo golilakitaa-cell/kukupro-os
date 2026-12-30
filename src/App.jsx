@@ -1,14 +1,24 @@
 import React, { useEffect, useState } from "react";
 import SmartDailyLogAuto from "./components/SmartDailyLogAuto.jsx";
+import AuthPage from "./components/AuthPage.jsx";
 
 const LOGS_KEY = "kukupro_smart_logs_v1";
 const MEMBERS_KEY = "kukupro_members_v1";
 const ADMIN_PIN_KEY = "kukupro_admin_pin_v1";
+const SESSION_KEY = "kukupro_session_v1";
 
 export default function App() {
   const [tab, setTab] = useState("log");
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [installed, setInstalled] = useState(false);
+
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+    } catch (_) {
+      return null;
+    }
+  });
 
   const [logs, setLogs] = useState(() => {
     try {
@@ -38,6 +48,7 @@ export default function App() {
 
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [pin, setPin] = useState("");
   const [plan, setPlan] = useState("Mwezi (10,000 TZS)");
   const [txRef, setTxRef] = useState("");
 
@@ -63,7 +74,13 @@ export default function App() {
   };
 
   const handleSavedLog = (payload) => {
-    setLogs((prev) => [payload, ...prev]);
+    setLogs((prev) => {
+      const next = [payload, ...prev];
+      try {
+        localStorage.setItem(LOGS_KEY, JSON.stringify(next));
+      } catch (_) {}
+      return next;
+    });
   };
 
   const handleRegister = (e) => {
@@ -73,6 +90,7 @@ export default function App() {
       id: `m_${Date.now()}`,
       fullName: fullName.trim(),
       phone: phone.trim(),
+      pin: pin.trim() || "1234",
       plan,
       txRef: txRef.trim() || "PENDING",
       status: "Pending",
@@ -85,6 +103,7 @@ export default function App() {
     } catch (_) {}
     setFullName("");
     setPhone("");
+    setPin("");
     setTxRef("");
     setTab("admin");
   };
@@ -99,6 +118,26 @@ export default function App() {
     } catch (_) {}
   };
 
+  const handleLogout = () => {
+    setCurrentUser(null);
+    try {
+      localStorage.removeItem(SESSION_KEY);
+    } catch (_) {}
+  };
+
+  if (!currentUser) {
+    return (
+      <AuthPage
+        onLoginSuccess={(user) => {
+          setCurrentUser(user);
+          try {
+            localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+          } catch (_) {}
+        }}
+      />
+    );
+  }
+
   const totalEggs = logs.reduce((s, l) => s + Number(l.eggs || 0), 0);
   const totalSales = logs.reduce((s, l) => s + Number(l.salesTzs || 0), 0);
   const totalExpense = logs.reduce((s, l) => s + Number(l.expenseTzs || 0), 0);
@@ -110,14 +149,19 @@ export default function App() {
           <img src="/icon.svg" alt="KukuPro OS" width={40} height={40} style={{ borderRadius: 10 }} />
           <div>
             <h1 style={ui.h1}>KukuPro OS</h1>
-            <div style={ui.sub}>Smart Poultry Management PWA</div>
+            <div style={ui.sub}>Karibu, {currentUser.fullName}</div>
           </div>
         </div>
-        {!installed && deferredPrompt && (
-          <button onClick={triggerInstall} style={ui.installBtn}>
-            Install App
+        <div style={{ display: "flex", gap: 6 }}>
+          {!installed && deferredPrompt && (
+            <button onClick={triggerInstall} style={ui.installBtn}>
+              Install
+            </button>
+          )}
+          <button onClick={handleLogout} style={ui.logoutBtn}>
+            Toka
           </button>
-        )}
+        </div>
       </header>
 
       <nav style={ui.nav}>
@@ -193,6 +237,13 @@ export default function App() {
               style={ui.input}
               required
             />
+            <input
+              type="password"
+              placeholder="PIN ya kuingia (default 1234)"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              style={ui.input}
+            />
             <select value={plan} onChange={(e) => setPlan(e.target.value)} style={ui.input}>
               <option>Mwezi (10,000 TZS)</option>
               <option>Mwaka (100,000 TZS)</option>
@@ -241,7 +292,7 @@ export default function App() {
                     <div key={m.id} style={ui.rowCard}>
                       <div>
                         <strong>{m.fullName}</strong> ({m.phone})
-                        <div style={ui.muted}>{m.plan} • Ref: {m.txRef}</div>
+                        <div style={ui.muted}>{m.plan} • Ref: {m.txRef} • PIN: {m.pin || "1234"}</div>
                       </div>
                       <button onClick={() => toggleApprove(m.id)} style={ui.smallBtn}>
                         {m.status === "Active" ? "Active" : "Approve"}
@@ -277,7 +328,8 @@ const ui = {
   brandRow: { display: "flex", alignItems: "center", gap: 10 },
   h1: { margin: 0, fontSize: 18 },
   sub: { fontSize: 12, opacity: 0.9 },
-  installBtn: { background: "#bbf7d0", color: "#14532d", border: 0, borderRadius: 8, padding: "8px 12px", fontWeight: 700, cursor: "pointer" },
+  installBtn: { background: "#bbf7d0", color: "#14532d", border: 0, borderRadius: 8, padding: "8px 10px", fontWeight: 700, cursor: "pointer", fontSize: 12 },
+  logoutBtn: { background: "#dcfce7", color: "#14532d", border: 0, borderRadius: 8, padding: "8px 10px", fontWeight: 700, cursor: "pointer", fontSize: 12 },
   nav: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, padding: 10, background: "#dcfce7" },
   tab: { padding: 8, borderRadius: 8, border: 0, background: "#fff", color: "#14532d", fontWeight: 600, cursor: "pointer", fontSize: 12 },
   tabActive: { padding: 8, borderRadius: 8, border: 0, background: "#166534", color: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 12 },
