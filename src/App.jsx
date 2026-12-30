@@ -1,27 +1,51 @@
 import React, { useEffect, useMemo, useState } from "react";
 import SmartDailyLogAuto from "./components/SmartDailyLogAuto.jsx";
 
-const PAYMENT_NUMBER = "0719181355";
-const ADMIN_PHONE = "0719181355";
+const USERS_KEY = "kukupro_users_v3";
+const SESSION_KEY = "kukupro_session_v3";
+const FARMS_KEY = "kukupro_farms_v3";
+const ADMIN_PIN_KEY = "kukupro_admin_pin_v1";
 
-const STORAGE_USERS = "kukupro_users_v1";
-const STORAGE_SESSION = "kukupro_session_v1";
-const STORAGE_LOGS = "kukupro_smart_logs_v1";
-
-const DEFAULT_USERS = [
-  {
-    id: "admin_1",
-    name: "Admin KukuPro",
-    phone: ADMIN_PHONE,
-    password: "",
-    role: "admin",
-    plan: "Mwaka (100,000 TZS)",
-    status: "active",
-    txRef: "ADMIN-ROOT",
+const TEXT = {
+  sw: {
+    offlineBadge: "Hifadhi ya Simu (Offline)",
+    installBtn: "Sakinisha App",
+    title: "KukuPro OS",
+    subtitle: "Usimamizi wa Banda la Kuku • Usajili & Uanachama",
+    loginTab: "Ingia",
+    signupTab: "Jisajili",
+    phoneLabel: "Namba ya Simu",
+    phonePlaceholder: "0712 345 678",
+    passLabel: "Nenosiri",
+    loginCta: "Ingia Kwenye Mfumo",
+    farmSection: "Usajili Mpya wa Banda",
+    farmNamePlaceholder: "Jina la banda (mf. Banda Na. 1)",
+    farmLocPlaceholder: "Eneo / Wilaya / Mkoa",
+    birdTypePlaceholder: "Aina ya kuku (mf. Layers)",
+    birdCountPlaceholder: "Idadi ya kuku",
+    signupCta: "Kamilisha Usajili",
   },
-];
+  en: {
+    offlineBadge: "Offline Storage",
+    installBtn: "Install App",
+    title: "KukuPro OS",
+    subtitle: "Poultry Barn Management • Registration & Membership",
+    loginTab: "Login",
+    signupTab: "Sign Up",
+    phoneLabel: "Phone Number",
+    phonePlaceholder: "0712 345 678",
+    passLabel: "Password",
+    loginCta: "Sign In to System",
+    farmSection: "New Barn Registration",
+    farmNamePlaceholder: "Barn name (e.g. Barn No. 1)",
+    farmLocPlaceholder: "Area / District / Region",
+    birdTypePlaceholder: "Bird type (e.g. Layers)",
+    birdCountPlaceholder: "Bird count",
+    signupCta: "Complete Registration",
+  },
+};
 
-function safeLoad(key, fallback) {
+function loadJson(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
@@ -30,493 +54,393 @@ function safeLoad(key, fallback) {
   }
 }
 
-function safeSave(key, value) {
+function saveJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (_) {}
 }
 
 export default function App() {
-  const [users, setUsers] = useState(() => safeLoad(STORAGE_USERS, DEFAULT_USERS));
-  const [session, setSession] = useState(() => safeLoad(STORAGE_SESSION, null));
-  const [logs, setLogs] = useState(() => safeLoad(STORAGE_LOGS, []));
+  const [lang, setLang] = useState("sw");
+  const t = TEXT[lang];
 
-  // Auth & Membership state
-  const [authMode, setAuthMode] = useState("login"); // "login" | "register" | "pay"
-  const [phoneInput, setPhoneInput] = useState("");
-  const [passwordInput, setPasswordInput] = useState("");
-  const [nameInput, setNameInput] = useState("");
-  const [planInput, setPlanInput] = useState("Mwezi (10,000 TZS)");
-  const [txRefInput, setTxRefInput] = useState("");
-  const [pendingUserId, setPendingUserId] = useState(null);
-  const [notice, setNotice] = useState("");
+  const [users, setUsers] = useState(() => loadJson(USERS_KEY, []));
+  const [sessionUserId, setSessionUserId] = useState(() => loadJson(SESSION_KEY, null));
+  const [farms, setFarms] = useState(() => loadJson(FARMS_KEY, []));
 
-  // App tabs
-  const [activeTab, setActiveTab] = useState("log"); // "log" | "history" | "admin"
+  const currentUser = useMemo(
+    () => users.find((u) => u.id === sessionUserId) || null,
+    [users, sessionUserId]
+  );
 
-  // PWA Install Prompt
+  const userFarms = useMemo(
+    () => farms.filter((f) => f.ownerId === currentUser?.id),
+    [farms, currentUser]
+  );
+
+  const [activeFarmId, setActiveFarmId] = useState("");
+  useEffect(() => {
+    if (!currentUser) return setActiveFarmId("");
+    if (userFarms.length === 0) return setActiveFarmId("");
+    if (!userFarms.some((f) => f.id === activeFarmId)) setActiveFarmId(userFarms[0].id);
+  }, [currentUser, userFarms, activeFarmId]);
+
+  const activeFarm = useMemo(
+    () => userFarms.find((f) => f.id === activeFarmId) || null,
+    [userFarms, activeFarmId]
+  );
+
+  const [authMode, setAuthMode] = useState("login");
+  const [authError, setAuthError] = useState("");
+  const [loginPhone, setLoginPhone] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [plan, setPlan] = useState("Mwezi (10,000 TZS)");
+  const [txRef, setTxRef] = useState("");
+  const [signupFarmName, setSignupFarmName] = useState("");
+  const [signupLocation, setSignupLocation] = useState("");
+  const [signupBirdType, setSignupBirdType] = useState("");
+  const [signupBirdCount, setSignupBirdCount] = useState(0);
+  const [signupEntryDate, setSignupEntryDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+
+  const [tab, setTab] = useState("log");
   const [deferredPrompt, setDeferredPrompt] = useState(null);
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [installed, setInstalled] = useState(false);
 
+  const logsKey = activeFarm ? `kukupro_logs_${activeFarm.id}_v1` : "kukupro_logs_empty";
+  const [logs, setLogs] = useState([]);
   useEffect(() => {
-    safeSave(STORAGE_USERS, users);
-  }, [users]);
+    setLogs(activeFarm ? loadJson(logsKey, []) : []);
+  }, [activeFarm?.id, logsKey]);
 
-  useEffect(() => {
-    safeSave(STORAGE_SESSION, session);
-  }, [session]);
-
-  useEffect(() => {
-    safeSave(STORAGE_LOGS, logs);
-  }, [logs]);
+  const [adminPin, setAdminPin] = useState(() => loadJson(ADMIN_PIN_KEY, "0719181355"));
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
+  const [adminPinInput, setAdminPinInput] = useState("");
 
   useEffect(() => {
     const onBeforeInstall = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
     };
-    const onAppInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-      setNotice("KukuPro OS imesakinishwa kwenye kifaa chako.");
-    };
+    const onInstalled = () => setInstalled(true);
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", onAppInstalled);
+    window.addEventListener("appinstalled", onInstalled);
     return () => {
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-      window.removeEventListener("appinstalled", onAppInstalled);
+      window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
 
-  const handleInstallClick = async () => {
-    if (!deferredPrompt) {
-      setNotice("Tumia menyu ya Chrome (⋮) -> Install app / Add to Home screen.");
-      return;
-    }
+  const triggerInstall = async () => {
+    if (!deferredPrompt) return;
     deferredPrompt.prompt();
     await deferredPrompt.userChoice;
     setDeferredPrompt(null);
   };
 
-  const normalizePhone = (v) => v.replace(/\s+/g, "").trim();
-
-  const handleRegister = (e) => {
-    e.preventDefault();
-    const cleanPhone = normalizePhone(phoneInput);
-    if (!nameInput.trim() || !cleanPhone || passwordInput.length < 4) {
-      setNotice("Weka jina, namba ya simu, na nenosiri (angalau herufi 4).");
-      return;
-    }
-
-    const exists = users.some((u) => normalizePhone(u.phone) === cleanPhone);
-    if (exists) {
-      setNotice("Namba hii tayari imesajiliwa. Tafadhali ingia (Login).");
-      return;
-    }
-
-    const newUser = {
-      id: `usr_${Date.now()}`,
-      name: nameInput.trim(),
-      phone: cleanPhone,
-      password: passwordInput,
-      role: cleanPhone === ADMIN_PHONE ? "admin" : "farmer",
-      plan: planInput,
-      status: cleanPhone === ADMIN_PHONE ? "active" : "pending_payment",
-      txRef: "",
-    };
-
-    setUsers((prev) => [newUser, ...prev]);
-    setPendingUserId(newUser.id);
-    setAuthMode("pay");
-    setNotice(`Akaunti imeundwa. Lipa ${planInput} kwenda ${PAYMENT_NUMBER} kisha weka muamala.`);
-  };
-
-  const handleConfirmPayment = (e) => {
-    e.preventDefault();
-    if (!txRefInput.trim()) {
-      setNotice("Weka namba ya muamala au maelezo ya risiti.");
-      return;
-    }
-
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === pendingUserId
-          ? { ...u, txRef: txRefInput.trim(), status: "pending_approval" }
-          : u
-      )
-    );
-    setTxRefInput("");
-    setAuthMode("login");
-    setNotice("Muamala umetumwa. Admin atawasha akaunti yako hivi punde.");
-  };
-
   const handleLogin = (e) => {
     e.preventDefault();
-    const cleanPhone = normalizePhone(phoneInput);
-
-    // Ruhusu kuingia kwa Admin kwa namba 0719181355 (kama hajaweka nenosiri la ziada)
-    const found = users.find((u) => normalizePhone(u.phone) === cleanPhone);
+    setAuthError("");
+    const found = users.find(
+      (u) => u.phone === loginPhone.trim() && u.password === loginPassword
+    );
     if (!found) {
-      setNotice("Akaunti haikupatikana. Sajili kwanza.");
+      setAuthError("Namba ya simu au nenosiri si sahihi.");
+      return;
+    }
+    setSessionUserId(found.id);
+    saveJson(SESSION_KEY, found.id);
+    setLoginPassword("");
+  };
+
+  const handleSignup = (e) => {
+    e.preventDefault();
+    setAuthError("");
+    const cleanPhone = phone.trim();
+    if (!fullName.trim() || !cleanPhone || password.length < 4) {
+      setAuthError("Jaza jina, namba ya simu, na nenosiri (angalau herufi 4).");
+      return;
+    }
+    if (!signupFarmName.trim() || !signupLocation.trim()) {
+      setAuthError("Jaza jina la banda na eneo.");
+      return;
+    }
+    if (users.some((u) => u.phone === cleanPhone)) {
+      setAuthError("Namba hii tayari imesajiliwa.");
       return;
     }
 
-    const isAdminBypass = found.role === "admin" && !found.password && passwordInput.length > 0;
-    if (!isAdminBypass && found.password !== passwordInput) {
-      setNotice("Nenosiri si sahihi.");
-      return;
-    }
-
-    if (found.role !== "admin" && found.status !== "active") {
-      setPendingUserId(found.id);
-      setAuthMode("pay");
-      setNotice(`Akaunti yako bado haijawashwa (${found.status}). Lipa kwenda ${PAYMENT_NUMBER}.`);
-      return;
-    }
-
-    setSession({
-      id: found.id,
-      name: found.name,
-      phone: found.phone,
-      role: found.role,
-      plan: found.plan,
-    });
-    setActiveTab(found.role === "admin" ? "admin" : "log");
-    setNotice(`Karibu, ${found.name}!`);
-  };
-
-  const handleLogout = () => {
-    setSession(null);
-    setPasswordInput("");
-    setAuthMode("login");
-  };
-
-  const toggleUserStatus = (userId) => {
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id !== userId) return u;
-        return { ...u, status: u.status === "active" ? "suspended" : "active" };
-      })
-    );
-  };
-
-  const handleSaveLog = (entry) => {
-    const record = {
-      ...entry,
-      ownerPhone: session?.phone || "unknown",
-      createdAt: new Date().toISOString(),
+    const userId = `u_${Date.now()}`;
+    const farmId = `farm_${Date.now()}`;
+    const newUser = {
+      id: userId,
+      fullName: fullName.trim(),
+      phone: cleanPhone,
+      password,
+      plan,
+      txRef: txRef.trim() || "PENDING",
+      status: "Pending",
+      createdAt: new Date().toISOString().slice(0, 10),
     };
-    setLogs((prev) => [record, ...prev]);
-    setActiveTab("history");
-    setNotice("Rekodi ya Smart Daily Log imehifadhiwa.");
+    const newFarm = {
+      id: farmId,
+      ownerId: userId,
+      name: signupFarmName.trim(),
+      location: signupLocation.trim(),
+      birdType: signupBirdType.trim() || "Kuku",
+    };
+
+    const qty = Number(signupBirdCount || 0);
+    saveJson(
+      `kukupro_batches_${farmId}_v1`,
+      qty > 0
+        ? [{ id: `b_${Date.now()}`, name: newFarm.birdType, count: qty, registeredAt: signupEntryDate }]
+        : []
+    );
+
+    const nextUsers = [newUser, ...users];
+    const nextFarms = [newFarm, ...farms];
+    setUsers(nextUsers);
+    setFarms(nextFarms);
+    saveJson(USERS_KEY, nextUsers);
+    saveJson(FARMS_KEY, nextFarms);
+    setSessionUserId(userId);
+    saveJson(SESSION_KEY, userId);
+    setActiveFarmId(farmId);
   };
 
-  const totals = useMemo(() => {
-    return logs.reduce(
-      (acc, item) => {
-        acc.eggs += Number(item.eggs || 0);
-        acc.feed += Number(item.feedKg || 0);
-        acc.sales += Number(item.salesTzs || 0);
-        acc.expense += Number(item.expenseTzs || 0);
-        acc.deaths += Number(item.mortality?.qty || 0);
-        return acc;
-      },
-      { eggs: 0, feed: 0, sales: 0, expense: 0, deaths: 0 }
+  const setUserStatus = (id, status) => {
+    const next = users.map((u) => (u.id === id ? { ...u, status } : u));
+    setUsers(next);
+    saveJson(USERS_KEY, next);
+  };
+
+  if (!currentUser) {
+    return (
+      <div style={ui.classicWrap}>
+        <div style={ui.classicCard}>
+          <div style={ui.badgeRow}>
+            <span style={ui.offlinePill}>{t.offlineBadge}</span>
+            <button
+              type="button"
+              onClick={triggerInstall}
+              disabled={!deferredPrompt || installed}
+              style={ui.installPill}
+            >
+              {installed ? "Installed" : t.installBtn}
+            </button>
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              onClick={() => setLang((prev) => (prev === "sw" ? "en" : "sw"))}
+              style={ui.langPill}
+            >
+              {lang === "sw" ? "EN" : "SW"}
+            </button>
+          </div>
+
+          <div style={{ textAlign: "center" }}>
+            <h1 style={ui.classicTitle}>{t.title}</h1>
+            <p style={ui.classicSub}>{t.subtitle}</p>
+          </div>
+
+          <div style={ui.classicSwitch}>
+            <button
+              type="button"
+              onClick={() => { setAuthMode("login"); setAuthError(""); }}
+              style={authMode === "login" ? ui.classicTabActive : ui.classicTab}
+            >
+              {t.loginTab}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setAuthMode("signup"); setAuthError(""); }}
+              style={authMode === "signup" ? ui.classicTabActive : ui.classicTab}
+            >
+              {t.signupTab}
+            </button>
+          </div>
+
+          {authError && <div style={ui.errorBox}>{authError}</div>}
+
+          {authMode === "login" ? (
+            <form onSubmit={handleLogin} style={ui.stack}>
+              <label style={ui.fieldLabel}>
+                {t.phoneLabel}
+                <input
+                  placeholder={t.phonePlaceholder}
+                  value={loginPhone}
+                  onChange={(e) => setLoginPhone(e.target.value)}
+                  style={ui.classicInput}
+                  required
+                />
+              </label>
+              <label style={ui.fieldLabel}>
+                {t.passLabel}
+                <input
+                  type="password"
+                  placeholder="••••••"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  style={ui.classicInput}
+                  required
+                />
+              </label>
+              <button type="submit" style={ui.classicCta}>{t.loginCta}</button>
+            </form>
+          ) : (
+            <form onSubmit={handleSignup} style={ui.stack}>
+              <input placeholder="Jina kamili" value={fullName} onChange={(e) => setFullName(e.target.value)} style={ui.classicInput} required />
+              <input placeholder={t.phonePlaceholder} value={phone} onChange={(e) => setPhone(e.target.value)} style={ui.classicInput} required />
+              <input type="password" placeholder="Nenosiri" value={password} onChange={(e) => setPassword(e.target.value)} style={ui.classicInput} required />
+
+              <div style={ui.sectionLabel}>{t.farmSection}</div>
+              <input placeholder={t.farmNamePlaceholder} value={signupFarmName} onChange={(e) => setSignupFarmName(e.target.value)} style={ui.classicInput} required />
+              <input placeholder={t.farmLocPlaceholder} value={signupLocation} onChange={(e) => setSignupLocation(e.target.value)} style={ui.classicInput} required />
+              <div style={ui.row2}>
+                <input placeholder={t.birdTypePlaceholder} value={signupBirdType} onChange={(e) => setSignupBirdType(e.target.value)} style={ui.classicInput} />
+                <input type="number" min="0" placeholder={t.birdCountPlaceholder} value={signupBirdCount} onChange={(e) => setSignupBirdCount(e.target.value)} style={ui.classicInput} />
+              </div>
+              <input type="date" value={signupEntryDate} onChange={(e) => setSignupEntryDate(e.target.value)} style={ui.classicInput} />
+
+              <select value={plan} onChange={(e) => setPlan(e.target.value)} style={ui.classicInput}>
+                <option>Mwezi (10,000 TZS)</option>
+                <option>Mwaka (100,000 TZS)</option>
+              </select>
+              <input placeholder="Namba ya muamala (0719181355)" value={txRef} onChange={(e) => setTxRef(e.target.value)} style={ui.classicInput} />
+              <button type="submit" style={ui.classicCta}>{t.signupCta}</button>
+            </form>
+          )}
+        </div>
+      </div>
     );
-  }, [logs]);
+  }
 
   return (
-    <div style={styles.page}>
-      <header style={styles.header}>
-        <div style={styles.brandRow}>
-          <img src="/icon-192.png" alt="KukuPro OS" style={styles.logo} />
-          <div>
-            <h1 style={styles.brandTitle}>KukuPro OS</h1>
-            <p style={styles.brandSub}>Usimamizi wa Banda la Kuku</p>
+    <div style={ui.appPage}>
+      <header style={ui.appHeader}>
+        <div>
+          <strong style={{ fontSize: 17 }}>KukuPro OS</strong>
+          <div style={{ fontSize: 12, opacity: 0.9 }}>
+            {activeFarm ? `${activeFarm.name} • ${activeFarm.location}` : "Banda"} • {currentUser.status}
           </div>
         </div>
-
-        <div style={styles.headerActions}>
-          {!isInstalled && (
-            <button type="button" onClick={handleInstallClick} style={styles.installBtn}>
-              Install App
-            </button>
-          )}
-          {session && (
-            <button type="button" onClick={handleLogout} style={styles.logoutBtn}>
-              Toka
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => { setSessionUserId(null); saveJson(SESSION_KEY, null); }}
+          style={ui.exitBtn}
+        >
+          Toka
+        </button>
       </header>
 
-      {notice && <div style={styles.notice}>{notice}</div>}
+      <nav style={ui.appNav}>
+        <button onClick={() => setTab("log")} style={tab === "log" ? ui.navActive : ui.navBtn}>Smart Log</button>
+        <button onClick={() => setTab("history")} style={tab === "history" ? ui.navActive : ui.navBtn}>Historia ({logs.length})</button>
+        <button onClick={() => setTab("admin")} style={tab === "admin" ? ui.navActive : ui.navBtn}>Admin</button>
+      </nav>
 
-      <main style={styles.main}>
-        {!session ? (
-          <section style={styles.card}>
-            <div style={styles.authTabs}>
-              <button
-                type="button"
-                onClick={() => setAuthMode("login")}
-                style={{ ...styles.authTab, ...(authMode === "login" ? styles.authTabActive : {}) }}
-              >
-                Ingia
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuthMode("register")}
-                style={{ ...styles.authTab, ...(authMode === "register" ? styles.authTabActive : {}) }}
-              >
-                Jisajili
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuthMode("pay")}
-                style={{ ...styles.authTab, ...(authMode === "pay" ? styles.authTabActive : {}) }}
-              >
-                Malipo
-              </button>
-            </div>
+      <main style={ui.appMain}>
+        {tab === "log" && activeFarm && (
+          <SmartDailyLogAuto
+            farmId={activeFarm.id}
+            farmName={`${activeFarm.name} — ${activeFarm.location}`}
+            onSaveLog={(payload) => {
+              const next = [payload, ...logs];
+              setLogs(next);
+              saveJson(logsKey, next);
+            }}
+          />
+        )}
 
-            {authMode === "login" && (
-              <form onSubmit={handleLogin} style={styles.form}>
-                <h2 style={styles.h2}>Ingia KukuPro OS</h2>
-                <input
-                  type="tel"
-                  value={phoneInput}
-                  onChange={(e) => setPhoneInput(e.target.value)}
-                  placeholder="Namba ya simu (mf. 0719181355)"
-                  style={styles.input}
-                  required
-                />
-                <input
-                  type="password"
-                  value={passwordInput}
-                  onChange={(e) => setPasswordInput(e.target.value)}
-                  placeholder="Nenosiri"
-                  style={styles.input}
-                  required
-                />
-                <button type="submit" style={styles.btnPrimary}>
-                  Ingia
-                </button>
-              </form>
-            )}
-
-            {authMode === "register" && (
-              <form onSubmit={handleRegister} style={styles.form}>
-                <h2 style={styles.h2}>Fungua Akaunti ya Mfugaji</h2>
-                <input
-                  type="text"
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="Jina kamili / Shamba"
-                  style={styles.input}
-                  required
-                />
-                <input
-                  type="tel"
-                  value={phoneInput}
-                  onChange={(e) => setPhoneInput(e.target.value)}
-                  placeholder="Namba ya simu"
-                  style={styles.input}
-                  required
-                />
-                <input
-                  type="password"
-                  value={passwordInput}
-                  onChange={(e) => setPasswordInput(e.target.value)}
-                  placeholder="Nenosiri (angalau 4)"
-                  style={styles.input}
-                  required
-                />
-                <select
-                  value={planInput}
-                  onChange={(e) => setPlanInput(e.target.value)}
-                  style={styles.input}
-                >
-                  <option value="Mwezi (10,000 TZS)">Mwezi — 10,000 TZS</option>
-                  <option value="Mwaka (100,000 TZS)">Mwaka — 100,000 TZS</option>
-                </select>
-                <button type="submit" style={styles.btnPrimary}>
-                  Endelea Kwenye Malipo
-                </button>
-              </form>
-            )}
-
-            {authMode === "pay" && (
-              <form onSubmit={handleConfirmPayment} style={styles.form}>
-                <h2 style={styles.h2}>Malipo ya Uanachama</h2>
-                <p style={styles.muted}>
-                  Lipa <strong>{planInput}</strong> kwenda M-Pesa / Mixx by Yas / Airtel Money:{" "}
-                  <strong>{PAYMENT_NUMBER}</strong>.
-                </p>
-                <input
-                  type="text"
-                  value={txRefInput}
-                  onChange={(e) => setTxRefInput(e.target.value)}
-                  placeholder="Namba ya muamala (mf. QAB123XYZ)"
-                  style={styles.input}
-                  required
-                />
-                <button type="submit" style={styles.btnPrimary}>
-                  Thibitisha Muamala
-                </button>
-              </form>
-            )}
-          </section>
-        ) : (
-          <>
-            <section style={styles.statsGrid}>
-              <Stat label="Mayai" value={totals.eggs} />
-              <Stat label="Chakula (Kg)" value={totals.feed} />
-              <Stat label="Vifo" value={totals.deaths} />
-              <Stat label="Faida (TZS)" value={totals.sales - totals.expense} />
-            </section>
-
-            <nav style={styles.nav}>
-              <button
-                type="button"
-                onClick={() => setActiveTab("log")}
-                style={{ ...styles.navBtn, ...(activeTab === "log" ? styles.navActive : {}) }}
-              >
-                Smart Log
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("history")}
-                style={{ ...styles.navBtn, ...(activeTab === "history" ? styles.navActive : {}) }}
-              >
-                Rekodi ({logs.length})
-              </button>
-              {session.role === "admin" && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("admin")}
-                  style={{ ...styles.navBtn, ...(activeTab === "admin" ? styles.navActive : {}) }}
-                >
-                  Admin ({users.length})
-                </button>
-              )}
-            </nav>
-
-            {activeTab === "log" && (
-              <SmartDailyLogAuto
-                farmName={`${session.name} — Banda`}
-                onSaveLog={handleSaveLog}
-              />
-            )}
-
-            {activeTab === "history" && (
-              <section style={styles.card}>
-                <h2 style={styles.h2}>Rekodi Zilizohifadhiwa</h2>
-                {logs.length === 0 ? (
-                  <p style={styles.muted}>Hakuna rekodi bado.</p>
-                ) : (
-                  <div style={styles.list}>
-                    {logs.map((item) => (
-                      <div key={item.id} style={styles.listItem}>
-                        <div>
-                          <strong>{item.date}</strong> • {item.farmName}
-                          <div style={styles.muted}>
-                            Kuku: {item.totalBirdsAfter} | Mayai: {item.eggs} | Chakula: {item.feedKg}kg
-                            {item.mortality ? ` | Vifo: ${item.mortality.qty} (${item.mortality.ageAtDeath})` : ""}
-                          </div>
-                        </div>
-                        <div style={styles.money}>
-                          +{Number(item.salesTzs || 0).toLocaleString()} / -{Number(item.expenseTzs || 0).toLocaleString()}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
-
-            {activeTab === "admin" && session.role === "admin" && (
-              <section style={styles.card}>
-                <h2 style={styles.h2}>Admin Panel — Watumiaji & Malipo</h2>
-                <div style={styles.list}>
-                  {users.map((u) => (
-                    <div key={u.id} style={styles.listItem}>
-                      <div>
-                        <strong>{u.name}</strong> ({u.phone}) • <span>{u.role}</span>
-                        <div style={styles.muted}>
-                          Kifurushi: {u.plan} | Hali: <strong>{u.status}</strong>
-                          {u.txRef ? ` | Ref: ${u.txRef}` : ""}
-                        </div>
-                      </div>
-                      {u.role !== "admin" && (
-                        <button
-                          type="button"
-                          onClick={() => toggleUserStatus(u.id)}
-                          style={styles.smallBtn}
-                        >
-                          {u.status === "active" ? "Sitisha" : "Washa"}
-                        </button>
-                      )}
-                    </div>
-                  ))}
+        {tab === "history" && (
+          <div style={ui.panelCard}>
+            {logs.length === 0 ? (
+              <div style={{ fontSize: 13, color: "#475569" }}>Hakuna rekodi bado.</div>
+            ) : (
+              logs.map((l) => (
+                <div key={l.id} style={ui.historyRow}>
+                  <strong>{l.date}</strong> • Kuku: {l.totalBirdsAfter} • Mayai: {l.eggs}
                 </div>
-              </section>
+              ))
             )}
-          </>
+          </div>
+        )}
+
+        {tab === "admin" && (
+          <div style={ui.panelCard}>
+            {!adminUnlocked ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (adminPinInput === adminPin) setAdminUnlocked(true);
+                }}
+                style={ui.stack}
+              >
+                <input
+                  type="password"
+                  placeholder="Admin PIN"
+                  value={adminPinInput}
+                  onChange={(e) => setAdminPinInput(e.target.value)}
+                  style={ui.classicInput}
+                />
+                <button type="submit" style={ui.classicCta}>Fungua Admin</button>
+              </form>
+            ) : (
+              <div style={ui.stack}>
+                {users.map((u) => (
+                  <div key={u.id} style={ui.historyRow}>
+                    <div>
+                      <strong>{u.fullName}</strong> ({u.phone}) • {u.plan} • {u.status}
+                    </div>
+                    <button onClick={() => setUserStatus(u.id, "Active")} style={ui.approveBtn}>
+                      Approve
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
       </main>
     </div>
   );
 }
 
-function Stat({ label, value }) {
-  return (
-    <div style={styles.statCard}>
-      <div style={styles.muted}>{label}</div>
-      <div style={styles.statVal}>{Number(value || 0).toLocaleString()}</div>
-    </div>
-  );
-}
-
-const styles = {
-  page: { minHeight: "100vh", background: "#f0fdf4", color: "#0f172a", fontFamily: "system-ui, sans-serif" },
-  header: {
-    background: "#166534",
-    color: "#fff",
-    padding: "14px 16px",
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 10,
-    position: "sticky",
-    top: 0,
-    zIndex: 10,
-  },
-  brandRow: { display: "flex", alignItems: "center", gap: 10 },
-  logo: { width: 38, height: 38, borderRadius: 10, background: "#fff" },
-  brandTitle: { margin: 0, fontSize: 17 },
-  brandSub: { margin: 0, fontSize: 11, opacity: 0.9 },
-  headerActions: { display: "flex", gap: 8 },
-  installBtn: { background: "#fff", color: "#14532d", border: 0, borderRadius: 8, padding: "8px 11px", fontWeight: 700, cursor: "pointer", fontSize: 12 },
-  logoutBtn: { background: "#14532d", color: "#fff", border: "1px solid #86efac", borderRadius: 8, padding: "8px 11px", fontWeight: 600, cursor: "pointer", fontSize: 12 },
-  notice: { background: "#dcfce7", color: "#14532d", padding: "10px 16px", fontSize: 13, fontWeight: 600 },
-  main: { maxWidth: 920, margin: "0 auto", padding: 14, display: "grid", gap: 12 },
-  card: { background: "#fff", borderRadius: 14, padding: 14, border: "1px solid #dcfce7", display: "grid", gap: 12 },
-  authTabs: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 },
-  authTab: { padding: 9, borderRadius: 8, border: "1px solid #cbd5e1", background: "#f8fafc", fontWeight: 600, cursor: "pointer" },
-  authTabActive: { background: "#166534", color: "#fff", borderColor: "#166534" },
-  form: { display: "grid", gap: 10 },
-  h2: { margin: 0, fontSize: 17, color: "#14532d" },
-  input: { padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 14, width: "100%", boxSizing: "border-box" },
-  btnPrimary: { padding: 11, borderRadius: 10, border: 0, background: "#166534", color: "#fff", fontWeight: 700, cursor: "pointer" },
-  statsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8 },
-  statCard: { background: "#fff", borderRadius: 12, padding: 12, border: "1px solid #dcfce7" },
-  statVal: { fontSize: 20, fontWeight: 800, color: "#166534", marginTop: 4 },
-  nav: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 },
-  navBtn: { padding: 9, borderRadius: 8, border: "1px solid #bbf7d0", background: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 13 },
-  navActive: { background: "#166534", color: "#fff", borderColor: "#166534" },
-  list: { display: "grid", gap: 8 },
-  listItem: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" },
-  muted: { fontSize: 12, color: "#475569" },
-  money: { fontSize: 12, fontWeight: 700, color: "#14532d", whiteSpace: "nowrap" },
-  smallBtn: { padding: "7px 10px", borderRadius: 8, border: 0, background: "#166534", color: "#fff", fontWeight: 600, cursor: "pointer", fontSize: 12 },
+const ui = {
+  classicWrap: { minHeight: "100vh", background: "#eaf7ee", display: "grid", placeItems: "center", padding: 16, fontFamily: "system-ui, sans-serif" },
+  classicCard: { width: "100%", maxWidth: 380, background: "#fff", borderRadius: 20, padding: 22, boxShadow: "0 12px 30px rgba(20,83,45,0.08)", display: "grid", gap: 12 },
+  badgeRow: { display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" },
+  offlinePill: { background: "#dcfce7", color: "#14532d", padding: "8px 12px", borderRadius: 10, fontSize: 12, fontWeight: 600 },
+  installPill: { background: "#e5e7eb", color: "#111827", border: 0, padding: "8px 12px", borderRadius: 10, fontSize: 12, fontWeight: 600, cursor: "pointer" },
+  langPill: { background: "#e5e7eb", color: "#111827", border: 0, padding: "6px 12px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" },
+  classicTitle: { margin: 0, fontSize: 26, color: "#14532d", fontWeight: 800 },
+  classicSub: { margin: "6px 0 0", fontSize: 13, color: "#475569", lineHeight: 1.4 },
+  classicSwitch: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 4 },
+  classicTab: { padding: 11, borderRadius: 10, border: 0, background: "#e5e7eb", color: "#111827", fontWeight: 700, cursor: "pointer" },
+  classicTabActive: { padding: 11, borderRadius: 10, border: 0, background: "#1b4332", color: "#fff", fontWeight: 700, cursor: "pointer" },
+  fieldLabel: { display: "grid", gap: 6, fontSize: 13, fontWeight: 600, color: "#1f2937" },
+  sectionLabel: { fontSize: 12, fontWeight: 700, color: "#14532d", marginTop: 4 },
+  classicInput: { padding: "12px 13px", borderRadius: 10, border: "1px solid #d1d5db", fontSize: 14, width: "100%", boxSizing: "border-box" },
+  classicCta: { padding: 13, borderRadius: 10, border: 0, background: "#1b4332", color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", marginTop: 4 },
+  errorBox: { background: "#fef2f2", color: "#991b1b", padding: 10, borderRadius: 10, fontSize: 12 },
+  stack: { display: "grid", gap: 10 },
+  row2: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 },
+  appPage: { minHeight: "100vh", background: "#eaf7ee", fontFamily: "system-ui, sans-serif" },
+  appHeader: { background: "#1b4332", color: "#fff", padding: "14px 16px", display: "flex", justifyContent: "space-between", alignItems: "center" },
+  exitBtn: { background: "#2d6a4f", color: "#fff", border: 0, borderRadius: 8, padding: "7px 12px", fontWeight: 600, cursor: "pointer" },
+  appNav: { display: "flex", gap: 8, padding: 10, background: "#dcfce7" },
+  navBtn: { padding: "8px 12px", borderRadius: 8, border: 0, background: "#fff", color: "#14532d", fontWeight: 600, cursor: "pointer" },
+  navActive: { padding: "8px 12px", borderRadius: 8, border: 0, background: "#1b4332", color: "#fff", fontWeight: 700, cursor: "pointer" },
+  appMain: { maxWidth: 680, margin: "0 auto", padding: 12 },
+  panelCard: { background: "#fff", borderRadius: 14, padding: 14, display: "grid", gap: 8 },
+  historyRow: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: 10, borderRadius: 10, background: "#f8fafc", fontSize: 13 },
+  approveBtn: { background: "#1b4332", color: "#fff", border: 0, borderRadius: 8, padding: "6px 10px", fontWeight: 700, cursor: "pointer" },
 };
