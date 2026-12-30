@@ -6,10 +6,74 @@ const MEMBERS_KEY = "kukupro_members_v1";
 const ADMIN_PIN_KEY = "kukupro_admin_pin_v1";
 const SESSION_KEY = "kukupro_session_v1";
 
+const PAYMENT_INFO = [
+  {
+    id: "mpesa",
+    label: "Lipa kwa M-Pesa",
+    value: "36926979",
+    holder: "KukuPro OS",
+    note: "Mitandao yote / M-Pesa",
+  },
+  {
+    id: "airtel",
+    label: "Airtel Money / TIPS",
+    value: "149388858",
+    holder: "ISDORY MASALU",
+    note: "Simu mitandao yote au benki",
+  },
+  {
+    id: "mixx",
+    label: "Mixx by Yas / TIPS",
+    value: "43670663",
+    holder: "ISDORY ROBERT MASALU",
+    note: "Scan QR au Lipa kwa simu / Benki",
+  },
+  {
+    id: "usd",
+    label: "USD Account",
+    value: "5528215076246",
+    holder: "ISDORY ROBERT MASALU",
+    note: "Malipo ya kimataifa (USD)",
+  },
+];
+
+function PaymentBox({ copiedKey, onCopy }) {
+  return (
+    <div style={ui.payCard}>
+      <div style={ui.payTitle}>Maelezo ya Malipo (Uanachama)</div>
+      <div style={ui.muted}>
+        Vifurushi: <strong>10,000 TZS/mwezi</strong> au{" "}
+        <strong>100,000 TZS/mwaka</strong>. Lipa kisha weka namba ya muamala.
+      </div>
+      <div style={ui.payGrid}>
+        {PAYMENT_INFO.map((item) => (
+          <div key={item.id} style={ui.payItem}>
+            <div style={{ display: "grid", gap: 2 }}>
+              <span style={ui.payLabel}>{item.label}</span>
+              <strong style={ui.payValue}>{item.value}</strong>
+              <span style={ui.payMeta}>
+                {item.holder} • {item.note}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onCopy(item.id, item.value)}
+              style={ui.copyBtn}
+            >
+              {copiedKey === item.id ? "Imenakiliwa" : "Copy"}
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [tab, setTab] = useState("log");
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [installed, setInstalled] = useState(false);
+  const [copiedKey, setCopiedKey] = useState("");
 
   const [currentUser, setCurrentUser] = useState(() => {
     try {
@@ -75,6 +139,23 @@ export default function App() {
     };
   }, []);
 
+  const handleCopy = async (id, text) => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand("copy");
+        document.body.removeChild(area);
+      }
+      setCopiedKey(id);
+      setTimeout(() => setCopiedKey(""), 1800);
+    } catch (_) {}
+  };
+
   const saveMembers = (updated) => {
     setMembers(updated);
     try {
@@ -116,12 +197,18 @@ export default function App() {
     const cleanPin = authPin.trim();
 
     if (!cleanName || !cleanPhone || cleanPin.length < 4) {
-      setAuthMsg({ type: "error", text: "Jaza jina, simu, na PIN (angalau tarakimu 4)." });
+      setAuthMsg({
+        type: "error",
+        text: "Jaza jina, simu, na PIN (angalau tarakimu 4).",
+      });
       return;
     }
 
     if (members.some((m) => m.phone === cleanPhone)) {
-      setAuthMsg({ type: "error", text: "Namba hii tayari imesajiliwa. Tumia Login." });
+      setAuthMsg({
+        type: "error",
+        text: "Namba hii tayari imesajiliwa. Tumia Login.",
+      });
       return;
     }
 
@@ -163,7 +250,10 @@ export default function App() {
       return;
     }
     if (user.status !== "Active") {
-      setAuthMsg({ type: "error", text: "Akaunti bado ni Pending. Subiri Admin a-approve." });
+      setAuthMsg({
+        type: "error",
+        text: "Akaunti bado ni Pending. Subiri Admin a-approve.",
+      });
       return;
     }
 
@@ -179,7 +269,12 @@ export default function App() {
     }
     setAdminUnlocked(true);
     setTab("admin");
-    saveSession({ id: "admin", fullName: "Admin", phone: adminPin, role: "admin" });
+    saveSession({
+      id: "admin",
+      fullName: "Admin",
+      phone: adminPin,
+      role: "admin",
+    });
   };
 
   const handleRegister = (e) => {
@@ -205,12 +300,13 @@ export default function App() {
 
   const toggleApprove = (id) => {
     const updated = members.map((m) =>
-      m.id === id ? { ...m, status: m.status === "Active" ? "Pending" : "Active" } : m
+      m.id === id
+        ? { ...m, status: m.status === "Active" ? "Pending" : "Active" }
+        : m
     );
     saveMembers(updated);
   };
 
-  // GATE: Usifungue dashboard mpaka mtu a-login au awe Admin
   if (!currentUser) {
     return (
       <div style={ui.authPage}>
@@ -223,7 +319,9 @@ export default function App() {
               height={48}
               style={{ borderRadius: 12, margin: "0 auto" }}
             />
-            <h1 style={{ margin: 0, fontSize: 22, color: "#14532d" }}>KukuPro OS</h1>
+            <h1 style={{ margin: 0, fontSize: 22, color: "#14532d" }}>
+              KukuPro OS
+            </h1>
             <div style={ui.muted}>Jisajili au Ingia kufungua Dashboard</div>
           </div>
 
@@ -284,15 +382,18 @@ export default function App() {
                 style={ui.input}
                 required
               />
-              <button type="submit" style={ui.btn}>Ingia Dashboard</button>
+              <button type="submit" style={ui.btn}>
+                Ingia Dashboard
+              </button>
             </form>
           )}
 
           {authMode === "register" && (
-            <form onSubmit={handleAuthRegister} style={{ display: "grid", gap: 10 }}>
-              <p style={ui.muted}>
-                Vifurushi: <strong>10,000 TZS/mwezi</strong> au <strong>100,000 TZS/mwaka</strong>. Lipa kwenda <strong>0719181355</strong>.
-              </p>
+            <form
+              onSubmit={handleAuthRegister}
+              style={{ display: "grid", gap: 10 }}
+            >
+              <PaymentBox copiedKey={copiedKey} onCopy={handleCopy} />
               <input
                 placeholder="Jina kamili"
                 value={authName}
@@ -316,22 +417,31 @@ export default function App() {
                 style={ui.input}
                 required
               />
-              <select value={authPlan} onChange={(e) => setAuthPlan(e.target.value)} style={ui.input}>
+              <select
+                value={authPlan}
+                onChange={(e) => setAuthPlan(e.target.value)}
+                style={ui.input}
+              >
                 <option>Mwezi (10,000 TZS)</option>
                 <option>Mwaka (100,000 TZS)</option>
               </select>
               <input
-                placeholder="Namba ya muamala (hiari)"
+                placeholder="Namba ya muamala / Kumbukumbu"
                 value={authTxRef}
                 onChange={(e) => setAuthTxRef(e.target.value)}
                 style={ui.input}
               />
-              <button type="submit" style={ui.btn}>Tuma Usajili</button>
+              <button type="submit" style={ui.btn}>
+                Tuma Usajili
+              </button>
             </form>
           )}
 
           {authMode === "admin" && (
-            <form onSubmit={handleAdminGateLogin} style={{ display: "grid", gap: 10 }}>
+            <form
+              onSubmit={handleAdminGateLogin}
+              style={{ display: "grid", gap: 10 }}
+            >
               <input
                 type="password"
                 placeholder="PIN ya Admin"
@@ -340,7 +450,9 @@ export default function App() {
                 style={ui.input}
                 required
               />
-              <button type="submit" style={ui.btn}>Fungua Admin</button>
+              <button type="submit" style={ui.btn}>
+                Fungua Admin
+              </button>
             </form>
           )}
         </div>
@@ -356,7 +468,13 @@ export default function App() {
     <div style={ui.page}>
       <header style={ui.header}>
         <div style={ui.brandRow}>
-          <img src="/icon.svg" alt="KukuPro OS" width={40} height={40} style={{ borderRadius: 10 }} />
+          <img
+            src="/icon.svg"
+            alt="KukuPro OS"
+            width={40}
+            height={40}
+            style={{ borderRadius: 10 }}
+          />
           <div>
             <h1 style={ui.h1}>KukuPro OS</h1>
             <div style={ui.sub}>Karibu, {currentUser.fullName}</div>
@@ -364,7 +482,9 @@ export default function App() {
         </div>
         <div style={{ display: "flex", gap: 6 }}>
           {!installed && deferredPrompt && (
-            <button onClick={triggerInstall} style={ui.installBtn}>Install</button>
+            <button onClick={triggerInstall} style={ui.installBtn}>
+              Install
+            </button>
           )}
           <button
             onClick={() => {
@@ -379,16 +499,28 @@ export default function App() {
       </header>
 
       <nav style={ui.nav}>
-        <button onClick={() => setTab("log")} style={tab === "log" ? ui.tabActive : ui.tab}>
+        <button
+          onClick={() => setTab("log")}
+          style={tab === "log" ? ui.tabActive : ui.tab}
+        >
           Smart Log
         </button>
-        <button onClick={() => setTab("history")} style={tab === "history" ? ui.tabActive : ui.tab}>
+        <button
+          onClick={() => setTab("history")}
+          style={tab === "history" ? ui.tabActive : ui.tab}
+        >
           Historia ({logs.length})
         </button>
-        <button onClick={() => setTab("join")} style={tab === "join" ? ui.tabActive : ui.tab}>
+        <button
+          onClick={() => setTab("join")}
+          style={tab === "join" ? ui.tabActive : ui.tab}
+        >
           Uanachama
         </button>
-        <button onClick={() => setTab("admin")} style={tab === "admin" ? ui.tabActive : ui.tab}>
+        <button
+          onClick={() => setTab("admin")}
+          style={tab === "admin" ? ui.tabActive : ui.tab}
+        >
           Admin
         </button>
       </nav>
@@ -397,9 +529,18 @@ export default function App() {
         {tab === "log" && (
           <>
             <div style={ui.kpiGrid}>
-              <div style={ui.kpi}><span>Mayai</span><strong>{totalEggs}</strong></div>
-              <div style={ui.kpi}><span>Mauzo</span><strong>{totalSales.toLocaleString()}</strong></div>
-              <div style={ui.kpi}><span>Gharama</span><strong>{totalExpense.toLocaleString()}</strong></div>
+              <div style={ui.kpi}>
+                <span>Mayai</span>
+                <strong>{totalEggs}</strong>
+              </div>
+              <div style={ui.kpi}>
+                <span>Mauzo</span>
+                <strong>{totalSales.toLocaleString()}</strong>
+              </div>
+              <div style={ui.kpi}>
+                <span>Gharama</span>
+                <strong>{totalExpense.toLocaleString()}</strong>
+              </div>
             </div>
             <SmartDailyLogAuto onSaveLog={handleSavedLog} />
           </>
@@ -417,13 +558,16 @@ export default function App() {
                     <strong>{l.date}</strong> • Kuku: {l.totalBirdsAfter}
                     {l.mortality && (
                       <div style={ui.warn}>
-                        Vifo: {l.mortality.qty} ({l.mortality.batchName} — {l.mortality.ageAtDeath})
+                        Vifo: {l.mortality.qty} ({l.mortality.batchName} —{" "}
+                        {l.mortality.ageAtDeath})
                       </div>
                     )}
                   </div>
                   <div style={{ textAlign: "right", fontSize: 12 }}>
                     <div>Mayai: {l.eggs}</div>
-                    <div>Faida: {(l.salesTzs - l.expenseTzs).toLocaleString()} TZS</div>
+                    <div>
+                      Faida: {(l.salesTzs - l.expenseTzs).toLocaleString()} TZS
+                    </div>
                   </div>
                 </div>
               ))
@@ -434,18 +578,45 @@ export default function App() {
         {tab === "join" && (
           <form onSubmit={handleRegister} style={ui.card}>
             <h3 style={ui.h3}>Usajili & Malipo</h3>
-            <p style={ui.muted}>
-              Vifurushi: <strong>10,000 TZS/mwezi</strong> au <strong>100,000 TZS/mwaka</strong>. Lipa kwenda <strong>0719181355</strong>.
-            </p>
-            <input placeholder="Jina kamili" value={fullName} onChange={(e) => setFullName(e.target.value)} style={ui.input} required />
-            <input placeholder="Namba ya simu" value={phone} onChange={(e) => setPhone(e.target.value)} style={ui.input} required />
-            <input type="password" placeholder="PIN (default 1234)" value={pin} onChange={(e) => setPin(e.target.value)} style={ui.input} />
-            <select value={plan} onChange={(e) => setPlan(e.target.value)} style={ui.input}>
+            <PaymentBox copiedKey={copiedKey} onCopy={handleCopy} />
+            <input
+              placeholder="Jina kamili"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              style={ui.input}
+              required
+            />
+            <input
+              placeholder="Namba ya simu"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              style={ui.input}
+              required
+            />
+            <input
+              type="password"
+              placeholder="PIN (default 1234)"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              style={ui.input}
+            />
+            <select
+              value={plan}
+              onChange={(e) => setPlan(e.target.value)}
+              style={ui.input}
+            >
               <option>Mwezi (10,000 TZS)</option>
               <option>Mwaka (100,000 TZS)</option>
             </select>
-            <input placeholder="Namba ya muamala" value={txRef} onChange={(e) => setTxRef(e.target.value)} style={ui.input} />
-            <button type="submit" style={ui.btn}>Tuma Ombi la Uanachama</button>
+            <input
+              placeholder="Namba ya muamala"
+              value={txRef}
+              onChange={(e) => setTxRef(e.target.value)}
+              style={ui.input}
+            />
+            <button type="submit" style={ui.btn}>
+              Tuma Ombi la Uanachama
+            </button>
           </form>
         )}
 
@@ -474,7 +645,12 @@ export default function App() {
               <>
                 <div style={ui.rowBetween}>
                   <h3 style={ui.h3}>Usimamizi wa Wanachama</h3>
-                  <button onClick={() => setAdminUnlocked(false)} style={ui.smallBtn}>Funga</button>
+                  <button
+                    onClick={() => setAdminUnlocked(false)}
+                    style={ui.smallBtn}
+                  >
+                    Funga
+                  </button>
                 </div>
                 {members.length === 0 ? (
                   <p style={ui.muted}>Hakuna maombi ya wanachama bado.</p>
@@ -483,9 +659,14 @@ export default function App() {
                     <div key={m.id} style={ui.rowCard}>
                       <div>
                         <strong>{m.fullName}</strong> ({m.phone})
-                        <div style={ui.muted}>{m.plan} • Ref: {m.txRef} • PIN: {m.pin || "1234"}</div>
+                        <div style={ui.muted}>
+                          {m.plan} • Ref: {m.txRef} • PIN: {m.pin || "1234"}
+                        </div>
                       </div>
-                      <button onClick={() => toggleApprove(m.id)} style={ui.smallBtn}>
+                      <button
+                        onClick={() => toggleApprove(m.id)}
+                        style={ui.smallBtn}
+                      >
                         {m.status === "Active" ? "Active" : "Approve"}
                       </button>
                     </div>
@@ -514,30 +695,189 @@ export default function App() {
 }
 
 const ui = {
-  authPage: { minHeight: "100vh", background: "#f0fdf4", display: "flex", alignItems: "center", justifyContent: "center", padding: 14, fontFamily: "system-ui, sans-serif" },
-  authBox: { width: "100%", maxWidth: 420, background: "#fff", borderRadius: 16, padding: 18, border: "1px solid #bbf7d0", display: "grid", gap: 12 },
+  authPage: {
+    minHeight: "100vh",
+    background: "#f0fdf4",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 14,
+    fontFamily: "system-ui, sans-serif",
+  },
+  authBox: {
+    width: "100%",
+    maxWidth: 440,
+    background: "#fff",
+    borderRadius: 16,
+    padding: 18,
+    border: "1px solid #bbf7d0",
+    display: "grid",
+    gap: 12,
+  },
   authTabs: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 },
-  errBox: { background: "#fee2e2", color: "#991b1b", padding: 10, borderRadius: 8, fontSize: 12, fontWeight: 600 },
-  okBox: { background: "#dcfce7", color: "#166534", padding: 10, borderRadius: 8, fontSize: 12, fontWeight: 600 },
-  page: { minHeight: "100vh", background: "#f0fdf4", fontFamily: "system-ui, sans-serif", color: "#0f172a" },
-  header: { background: "#14532d", color: "#fff", padding: "14px 16px", display: "flex", justifyContent: "space-between", alignItems: "center" },
+  errBox: {
+    background: "#fee2e2",
+    color: "#991b1b",
+    padding: 10,
+    borderRadius: 8,
+    fontSize: 12,
+    fontWeight: 600,
+  },
+  okBox: {
+    background: "#dcfce7",
+    color: "#166534",
+    padding: 10,
+    borderRadius: 8,
+    fontSize: 12,
+    fontWeight: 600,
+  },
+  payCard: {
+    background: "#f0fdf4",
+    border: "1px solid #bbf7d0",
+    borderRadius: 12,
+    padding: 12,
+    display: "grid",
+    gap: 8,
+  },
+  payTitle: { fontSize: 13, fontWeight: 700, color: "#14532d" },
+  payGrid: { display: "grid", gap: 6 },
+  payItem: {
+    background: "#fff",
+    border: "1px solid #dcfce7",
+    borderRadius: 10,
+    padding: "8px 10px",
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+  },
+  payLabel: { fontSize: 11, fontWeight: 700, color: "#166534" },
+  payValue: { fontSize: 14, color: "#0f172a", letterSpacing: 0.4 },
+  payMeta: { fontSize: 10, color: "#475569" },
+  copyBtn: {
+    padding: "6px 10px",
+    borderRadius: 7,
+    border: 0,
+    background: "#166534",
+    color: "#fff",
+    fontWeight: 600,
+    fontSize: 11,
+    cursor: "pointer",
+    flexShrink: 0,
+  },
+  page: {
+    minHeight: "100vh",
+    background: "#f0fdf4",
+    fontFamily: "system-ui, sans-serif",
+    color: "#0f172a",
+  },
+  header: {
+    background: "#14532d",
+    color: "#fff",
+    padding: "14px 16px",
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
   brandRow: { display: "flex", alignItems: "center", gap: 10 },
   h1: { margin: 0, fontSize: 18 },
   sub: { fontSize: 12, opacity: 0.9 },
-  installBtn: { background: "#bbf7d0", color: "#14532d", border: 0, borderRadius: 8, padding: "8px 10px", fontWeight: 700, cursor: "pointer", fontSize: 12 },
-  nav: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, padding: 10, background: "#dcfce7" },
-  tab: { padding: 8, borderRadius: 8, border: 0, background: "#fff", color: "#14532d", fontWeight: 600, cursor: "pointer", fontSize: 12 },
-  tabActive: { padding: 8, borderRadius: 8, border: 0, background: "#166534", color: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 12 },
+  installBtn: {
+    background: "#bbf7d0",
+    color: "#14532d",
+    border: 0,
+    borderRadius: 8,
+    padding: "8px 10px",
+    fontWeight: 700,
+    cursor: "pointer",
+    fontSize: 12,
+  },
+  nav: {
+    display: "grid",
+    gridTemplateColumns: "repeat(4, 1fr)",
+    gap: 6,
+    padding: 10,
+    background: "#dcfce7",
+  },
+  tab: {
+    padding: 8,
+    borderRadius: 8,
+    border: 0,
+    background: "#fff",
+    color: "#14532d",
+    fontWeight: 600,
+    cursor: "pointer",
+    fontSize: 12,
+  },
+  tabActive: {
+    padding: 8,
+    borderRadius: 8,
+    border: 0,
+    background: "#166534",
+    color: "#fff",
+    fontWeight: 700,
+    cursor: "pointer",
+    fontSize: 12,
+  },
   main: { maxWidth: 680, margin: "0 auto", padding: 12, display: "grid", gap: 12 },
   kpiGrid: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 },
-  kpi: { background: "#fff", borderRadius: 12, padding: 12, border: "1px solid #bbf7d0", display: "grid", gap: 4 },
-  card: { background: "#fff", borderRadius: 14, padding: 14, border: "1px solid #e5e7eb", display: "grid", gap: 10 },
+  kpi: {
+    background: "#fff",
+    borderRadius: 12,
+    padding: 12,
+    border: "1px solid #bbf7d0",
+    display: "grid",
+    gap: 4,
+  },
+  card: {
+    background: "#fff",
+    borderRadius: 14,
+    padding: 14,
+    border: "1px solid #e5e7eb",
+    display: "grid",
+    gap: 10,
+  },
   h3: { margin: 0, color: "#14532d" },
   muted: { fontSize: 12, color: "#475569", margin: 0 },
   warn: { fontSize: 12, color: "#991b1b", marginTop: 2 },
-  rowCard: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: 10, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" },
-  rowBetween: { display: "flex", justifyContent: "space-between", alignItems: "center" },
-  input: { padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 14 },
-  btn: { padding: 11, borderRadius: 10, border: 0, background: "#166534", color: "#fff", fontWeight: 700, cursor: "pointer" },
-  smallBtn: { padding: "6px 10px", borderRadius: 8, border: 0, background: "#15803d", color: "#fff", fontWeight: 600, cursor: "pointer", fontSize: 12 },
+  rowCard: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+    padding: 10,
+    borderRadius: 10,
+    background: "#f8fafc",
+    border: "1px solid #e2e8f0",
+  },
+  rowBetween: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  input: {
+    padding: "10px 12px",
+    borderRadius: 8,
+    border: "1px solid #cbd5e1",
+    fontSize: 14,
+  },
+  btn: {
+    padding: 11,
+    borderRadius: 10,
+    border: 0,
+    background: "#166534",
+    color: "#fff",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  smallBtn: {
+    padding: "6px 10px",
+    borderRadius: 8,
+    border: 0,
+    background: "#15803d",
+    color: "#fff",
+    fontWeight: 600,
+    cursor: "pointer",
+    fontSize: 12,
+  },
 };
