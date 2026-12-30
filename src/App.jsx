@@ -12,7 +12,7 @@ import {
 import { db } from "./firebase.js";
 import SmartDailyLogAuto from "./components/SmartDailyLogAuto.jsx";
 
-const LOGS_KEY = "kukupro_smart_logs_v1";
+const LOGS_PREFIX = "kukupro_smart_logs_";
 const MEMBERS_KEY = "kukupro_members_v1";
 const ADMIN_PIN_KEY = "kukupro_admin_pin_v1";
 const SESSION_KEY = "kukupro_session_v1";
@@ -76,7 +76,7 @@ const COPY = {
     profit: "Faida",
     birds: "Kuku",
     deaths: "Vifo",
-    noLogs: "Hakuna rekodi zilizohifadhiwa bado.",
+    noLogs: "Hakuna rekodi zilizohifadhiwa kwenye akaunti hii bado.",
     phonePh: "Namba ya simu (mf. 0719...)",
     pinPh: "PIN yako",
     createPinPh: "Tengeneza PIN (angalau 4)",
@@ -128,7 +128,7 @@ const COPY = {
     profit: "Profit",
     birds: "Birds",
     deaths: "Deaths",
-    noLogs: "No records saved yet.",
+    noLogs: "No records saved for this account yet.",
     phonePh: "Phone number (e.g. 0719...)",
     pinPh: "Your PIN",
     createPinPh: "Create PIN (at least 4 digits)",
@@ -178,6 +178,10 @@ function writeJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (_) {}
+}
+
+function getLogsKeyForUser(userId) {
+  return `${LOGS_PREFIX}${userId || "guest"}`;
 }
 
 function PaymentBox({ lang, t, copiedKey, onCopy }) {
@@ -246,14 +250,14 @@ export default function App() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [installed, setInstalled] = useState(false);
   const [copiedKey, setCopiedKey] = useState("");
-  const [cloudStatus, setCloudStatus] = useState("offline"); // "online" | "offline"
+  const [cloudStatus, setCloudStatus] = useState("offline");
 
   const [currentUser, setCurrentUser] = useState(() =>
     readJson(SESSION_KEY, null)
   );
+  const isAdmin = currentUser?.role === "admin";
 
-  // Auth screen states
-  const [authMode, setAuthMode] = useState("login"); // "login" | "register" | "admin"
+  const [authMode, setAuthMode] = useState("login");
   const [authPhone, setAuthPhone] = useState("");
   const [authPin, setAuthPin] = useState("");
   const [authName, setAuthName] = useState("");
@@ -261,7 +265,7 @@ export default function App() {
   const [authTxRef, setAuthTxRef] = useState("");
   const [authMsg, setAuthMsg] = useState({ type: "", text: "" });
 
-  const [logs, setLogs] = useState(() => readJson(LOGS_KEY, []));
+  const [logs, setLogs] = useState([]);
   const [members, setMembers] = useState(() => readJson(MEMBERS_KEY, []));
 
   const [adminUnlocked, setAdminUnlocked] = useState(false);
@@ -274,7 +278,6 @@ export default function App() {
     }
   });
 
-  // Form states inside Membership tab
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
@@ -306,34 +309,59 @@ export default function App() {
     writeJson(SYNC_QUEUE_KEY, remaining);
   };
 
+  const loadLogsForUser = async (user) => {
+    if (!user) {
+      setLogs([]);
+      return;
+    }
+    const key = getLogsKeyForUser(user.id);
+    const localLogs = readJson(key, []);
+    setLogs(localLogs);
+
+    if (!db) return;
+    try {
+      let cloudLogs = [];
+      try {
+        const snap = await getDocs(
+          query(collection(db, "smart_logs"), orderBy("date", "desc"))
+        );
+        cloudLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      } catch (_) {
+        const snap = await getDocs(collection(db, "smart_logs"));
+        cloudLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      }
+
+      const filtered =
+        user.role === "admin"
+          ? cloudLogs
+          : cloudLogs.filter((item) => item.userId === user.id);
+
+      if (filtered.length > 0) {
+        setLogs(filtered);
+        writeJson(key, filtered);
+      }
+      setCloudStatus("online");
+    } catch (_) {
+      setCloudStatus("offline");
+    }
+  };
+
   const loadFromFirebase = async () => {
     if (!db) return;
     try {
       await flushQueue();
 
       const membersSnap = await getDocs(collection(db, "members"));
-      const cloudMembers = membersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const cloudMembers = membersSnap.docs.map((d) => ({
+        id: d.id,
+        ...d.data(),
+      }));
       if (cloudMembers.length) {
         cloudMembers.sort((a, b) =>
           String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
         );
         setMembers(cloudMembers);
         writeJson(MEMBERS_KEY, cloudMembers);
-      }
-
-      let cloudLogs = [];
-      try {
-        const logsSnap = await getDocs(
-          query(collection(db, "smart_logs"), orderBy("date", "desc"))
-        );
-        cloudLogs = logsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      } catch (_) {
-        const logsSnap = await getDocs(collection(db, "smart_logs"));
-        cloudLogs = logsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      }
-      if (cloudLogs.length) {
-        setLogs(cloudLogs);
-        writeJson(LOGS_KEY, cloudLogs);
       }
 
       const pinSnap = await getDoc(doc(db, "config", "admin"));
@@ -353,7 +381,10 @@ export default function App() {
 
   useEffect(() => {
     loadFromFirebase();
-    const onOnline = () => loadFromFirebase();
+    const onOnline = () => {
+      loadFromFirebase();
+      if (currentUser) loadLogsForUser(currentUser);
+    };
     const onBeforeInstall = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
@@ -368,6 +399,12 @@ export default function App() {
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
+
+  useEffect(() => {
+    loadLogsForUser(currentUser);
+    setTab("log");
+    setAdminUnlocked(currentUser?.role === "admin");
+  }, [currentUser?.id, currentUser?.role]);
 
   const handleLangChange = (nextLang) => {
     setLang(nextLang);
@@ -419,11 +456,12 @@ export default function App() {
   };
 
   const handleSavedLog = async (payload) => {
-    const id = payload.id || `log_${Date.now()}`;
-    const item = { ...payload, id, userId: currentUser?.id || "guest" };
+    const ownerId = currentUser?.id || "guest";
+    const id = payload.id || `log_${ownerId}_${Date.now()}`;
+    const item = { ...payload, id, userId: ownerId };
     const updated = [item, ...logs];
     setLogs(updated);
-    writeJson(LOGS_KEY, updated);
+    writeJson(getLogsKeyForUser(ownerId), updated);
     try {
       await setDoc(doc(db, "smart_logs", id), item, { merge: true });
       setCloudStatus("online");
@@ -459,6 +497,7 @@ export default function App() {
       plan: authPlan,
       txRef: authTxRef.trim() || "PENDING",
       status: "Pending",
+      role: "member",
       createdAt: new Date().toISOString().slice(0, 10),
     };
 
@@ -490,7 +529,7 @@ export default function App() {
       return;
     }
 
-    saveSession(user);
+    saveSession({ ...user, role: user.role || "member" });
   };
 
   const handleAdminGateLogin = (e) => {
@@ -521,6 +560,7 @@ export default function App() {
       plan,
       txRef: txRef.trim() || "PENDING",
       status: "Pending",
+      role: "member",
       createdAt: new Date().toISOString().slice(0, 10),
     };
     await persistMember(entry);
@@ -528,7 +568,7 @@ export default function App() {
     setPhone("");
     setPin("");
     setTxRef("");
-    setTab("admin");
+    if (isAdmin) setTab("admin");
   };
 
   const toggleApprove = async (id) => {
@@ -780,7 +820,12 @@ export default function App() {
         </div>
       </header>
 
-      <nav style={ui.nav}>
+      <nav
+        style={{
+          ...ui.nav,
+          gridTemplateColumns: isAdmin ? "repeat(4, 1fr)" : "repeat(3, 1fr)",
+        }}
+      >
         <button
           onClick={() => setTab("log")}
           style={tab === "log" ? ui.tabActive : ui.tab}
@@ -799,12 +844,14 @@ export default function App() {
         >
           {t.membership}
         </button>
-        <button
-          onClick={() => setTab("admin")}
-          style={tab === "admin" ? ui.tabActive : ui.tab}
-        >
-          {t.admin}
-        </button>
+        {isAdmin && (
+          <button
+            onClick={() => setTab("admin")}
+            style={tab === "admin" ? ui.tabActive : ui.tab}
+          >
+            {t.admin}
+          </button>
+        )}
       </nav>
 
       <main style={ui.main}>
@@ -824,7 +871,12 @@ export default function App() {
                 <strong>{totalExpense.toLocaleString()}</strong>
               </div>
             </div>
-            <SmartDailyLogAuto onSaveLog={handleSavedLog} lang={lang} />
+            <SmartDailyLogAuto
+              key={currentUser.id}
+              userId={currentUser.id}
+              onSaveLog={handleSavedLog}
+              lang={lang}
+            />
           </>
         )}
 
@@ -910,7 +962,7 @@ export default function App() {
           </form>
         )}
 
-        {tab === "admin" && (
+        {tab === "admin" && isAdmin && (
           <div style={ui.card}>
             {!adminUnlocked ? (
               <>
