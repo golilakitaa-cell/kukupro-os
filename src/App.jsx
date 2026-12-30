@@ -1,402 +1,522 @@
 import React, { useEffect, useMemo, useState } from "react";
+import SmartDailyLogAuto from "./components/SmartDailyLogAuto.jsx";
 
-function calcAgeLabel(entryDateStr, refDateStr) {
-  const start = new Date(entryDateStr);
-  const current = new Date(refDateStr);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(current.getTime())) return "—";
-  const days = Math.max(0, Math.floor((current - start) / (1000 * 60 * 60 * 24)));
-  if (days < 30) return `Siku ${days}`;
-  const months = Math.floor(days / 30);
-  const remDays = days % 30;
-  return remDays ? `Miezi ${months}, Siku ${remDays}` : `Miezi ${months}`;
+const PAYMENT_NUMBER = "0719181355";
+const ADMIN_PHONE = "0719181355";
+
+const STORAGE_USERS = "kukupro_users_v1";
+const STORAGE_SESSION = "kukupro_session_v1";
+const STORAGE_LOGS = "kukupro_smart_logs_v1";
+
+const DEFAULT_USERS = [
+  {
+    id: "admin_1",
+    name: "Admin KukuPro",
+    phone: ADMIN_PHONE,
+    password: "",
+    role: "admin",
+    plan: "Mwaka (100,000 TZS)",
+    status: "active",
+    txRef: "ADMIN-ROOT",
+  },
+];
+
+function safeLoad(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (_) {
+    return fallback;
+  }
 }
 
-export default function SmartDailyLogAuto({
-  farmId = "default_farm",
-  farmName = "Banda Langu",
-  storageKey,
-  logsStorageKey,
-  onSaveLog,
-}) {
-  const batchKey = storageKey || `kukupro_batches_${farmId}_v1`;
-  const logKey = logsStorageKey || `kukupro_logs_${farmId}_v1`;
+function safeSave(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (_) {}
+}
 
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+export default function App() {
+  const [users, setUsers] = useState(() => safeLoad(STORAGE_USERS, DEFAULT_USERS));
+  const [session, setSession] = useState(() => safeLoad(STORAGE_SESSION, null));
+  const [logs, setLogs] = useState(() => safeLoad(STORAGE_LOGS, []));
 
-  const [batches, setBatches] = useState(() => {
-    try {
-      const saved = localStorage.getItem(batchKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (_) {}
-    return [];
-  });
+  // Auth & Membership state
+  const [authMode, setAuthMode] = useState("login"); // "login" | "register" | "pay"
+  const [phoneInput, setPhoneInput] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [nameInput, setNameInput] = useState("");
+  const [planInput, setPlanInput] = useState("Mwezi (10,000 TZS)");
+  const [txRefInput, setTxRefInput] = useState("");
+  const [pendingUserId, setPendingUserId] = useState(null);
+  const [notice, setNotice] = useState("");
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(batchKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setBatches(Array.isArray(parsed) ? parsed : []);
-      } else {
-        setBatches([]);
-      }
-    } catch (_) {
-      setBatches([]);
-    }
-  }, [batchKey]);
+  // App tabs
+  const [activeTab, setActiveTab] = useState("log"); // "log" | "history" | "admin"
+
+  // PWA Install Prompt
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [isInstalled, setIsInstalled] = useState(false);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(batchKey, JSON.stringify(batches));
-    } catch (_) {}
-  }, [batches, batchKey]);
-
-  const [deathBatchId, setDeathBatchId] = useState("");
-  const [deathsToday, setDeathsToday] = useState(0);
-  const [eggs, setEggs] = useState(0);
-  const [feedKg, setFeedKg] = useState(0);
-  const [salesTzs, setSalesTzs] = useState(0);
-  const [expenseTzs, setExpenseTzs] = useState(0);
-
-  const [showAddBatch, setShowAddBatch] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newCount, setNewCount] = useState(0);
-  const [newRegDate, setNewRegDate] = useState(() => new Date().toISOString().slice(0, 10));
+    safeSave(STORAGE_USERS, users);
+  }, [users]);
 
   useEffect(() => {
-    if (batches.length === 0) {
-      setDeathBatchId("");
-    } else if (!batches.some((b) => b.id === deathBatchId)) {
-      setDeathBatchId(batches[0].id);
-    }
-  }, [batches, deathBatchId]);
+    safeSave(STORAGE_SESSION, session);
+  }, [session]);
 
-  const enrichedBatches = useMemo(
-    () =>
-      batches.map((b) => ({
-        ...b,
-        ageLabel: calcAgeLabel(b.registeredAt, date),
-      })),
-    [batches, date]
-  );
+  useEffect(() => {
+    safeSave(STORAGE_LOGS, logs);
+  }, [logs]);
 
-  const totalBirds = useMemo(
-    () => batches.reduce((sum, b) => sum + Number(b.count || 0), 0),
-    [batches]
-  );
-
-  const selectedDeathBatch = batches.find((b) => b.id === deathBatchId) || batches[0] || null;
-  const selectedDeathAge = selectedDeathBatch
-    ? calcAgeLabel(selectedDeathBatch.registeredAt, date)
-    : "—";
-
-  const handleAddBatch = (e) => {
-    e.preventDefault();
-    const qty = Number(newCount || 0);
-    if (!newName.trim() || qty <= 0) return;
-
-    const created = {
-      id: `b_${Date.now()}`,
-      name: newName.trim(),
-      count: qty,
-      registeredAt: newRegDate,
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
     };
-    setBatches((prev) => [created, ...prev]);
-    setDeathBatchId(created.id);
-    setNewName("");
-    setNewCount(0);
-    setShowAddBatch(false);
+    const onAppInstalled = () => {
+      setIsInstalled(true);
+      setDeferredPrompt(null);
+      setNotice("KukuPro OS imesakinishwa kwenye kifaa chako.");
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (!deferredPrompt) {
+      setNotice("Tumia menyu ya Chrome (⋮) -> Install app / Add to Home screen.");
+      return;
+    }
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    setDeferredPrompt(null);
   };
 
-  const handleSave = (e) => {
-    e.preventDefault();
-    const deadQty = Math.max(0, Number(deathsToday || 0));
-    const targetId = selectedDeathBatch?.id;
+  const normalizePhone = (v) => v.replace(/\s+/g, "").trim();
 
-    const updatedBatches = batches.map((b) => {
-      if (b.id !== targetId || deadQty === 0) return b;
-      return { ...b, count: Math.max(0, Number(b.count || 0) - deadQty) };
+  const handleRegister = (e) => {
+    e.preventDefault();
+    const cleanPhone = normalizePhone(phoneInput);
+    if (!nameInput.trim() || !cleanPhone || passwordInput.length < 4) {
+      setNotice("Weka jina, namba ya simu, na nenosiri (angalau herufi 4).");
+      return;
+    }
+
+    const exists = users.some((u) => normalizePhone(u.phone) === cleanPhone);
+    if (exists) {
+      setNotice("Namba hii tayari imesajiliwa. Tafadhali ingia (Login).");
+      return;
+    }
+
+    const newUser = {
+      id: `usr_${Date.now()}`,
+      name: nameInput.trim(),
+      phone: cleanPhone,
+      password: passwordInput,
+      role: cleanPhone === ADMIN_PHONE ? "admin" : "farmer",
+      plan: planInput,
+      status: cleanPhone === ADMIN_PHONE ? "active" : "pending_payment",
+      txRef: "",
+    };
+
+    setUsers((prev) => [newUser, ...prev]);
+    setPendingUserId(newUser.id);
+    setAuthMode("pay");
+    setNotice(`Akaunti imeundwa. Lipa ${planInput} kwenda ${PAYMENT_NUMBER} kisha weka muamala.`);
+  };
+
+  const handleConfirmPayment = (e) => {
+    e.preventDefault();
+    if (!txRefInput.trim()) {
+      setNotice("Weka namba ya muamala au maelezo ya risiti.");
+      return;
+    }
+
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === pendingUserId
+          ? { ...u, txRef: txRefInput.trim(), status: "pending_approval" }
+          : u
+      )
+    );
+    setTxRefInput("");
+    setAuthMode("login");
+    setNotice("Muamala umetumwa. Admin atawasha akaunti yako hivi punde.");
+  };
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    const cleanPhone = normalizePhone(phoneInput);
+
+    // Ruhusu kuingia kwa Admin kwa namba 0719181355 (kama hajaweka nenosiri la ziada)
+    const found = users.find((u) => normalizePhone(u.phone) === cleanPhone);
+    if (!found) {
+      setNotice("Akaunti haikupatikana. Sajili kwanza.");
+      return;
+    }
+
+    const isAdminBypass = found.role === "admin" && !found.password && passwordInput.length > 0;
+    if (!isAdminBypass && found.password !== passwordInput) {
+      setNotice("Nenosiri si sahihi.");
+      return;
+    }
+
+    if (found.role !== "admin" && found.status !== "active") {
+      setPendingUserId(found.id);
+      setAuthMode("pay");
+      setNotice(`Akaunti yako bado haijawashwa (${found.status}). Lipa kwenda ${PAYMENT_NUMBER}.`);
+      return;
+    }
+
+    setSession({
+      id: found.id,
+      name: found.name,
+      phone: found.phone,
+      role: found.role,
+      plan: found.plan,
     });
-
-    setBatches(updatedBatches);
-
-    const payload = {
-      id: `log_${Date.now()}`,
-      farmId,
-      farmName,
-      date,
-      totalBirdsAfter: updatedBatches.reduce((s, b) => s + Number(b.count || 0), 0),
-      mortality:
-        deadQty > 0 && selectedDeathBatch
-          ? {
-              batchId: targetId,
-              batchName: selectedDeathBatch.name,
-              qty: deadQty,
-              ageAtDeath: selectedDeathAge,
-            }
-          : null,
-      eggs: Number(eggs || 0),
-      feedKg: Number(feedKg || 0),
-      salesTzs: Number(salesTzs || 0),
-      expenseTzs: Number(expenseTzs || 0),
-      batchesSnapshot: updatedBatches.map((b) => ({
-        ...b,
-        ageLabel: calcAgeLabel(b.registeredAt, date),
-      })),
-    };
-
-    try {
-      const existingLogs = JSON.parse(localStorage.getItem(logKey) || "[]");
-      localStorage.setItem(logKey, JSON.stringify([payload, ...existingLogs]));
-    } catch (_) {}
-
-    onSaveLog?.(payload);
-    setDeathsToday(0);
-    setEggs(0);
-    setFeedKg(0);
-    setSalesTzs(0);
-    setExpenseTzs(0);
+    setActiveTab(found.role === "admin" ? "admin" : "log");
+    setNotice(`Karibu, ${found.name}!`);
   };
 
+  const handleLogout = () => {
+    setSession(null);
+    setPasswordInput("");
+    setAuthMode("login");
+  };
+
+  const toggleUserStatus = (userId) => {
+    setUsers((prev) =>
+      prev.map((u) => {
+        if (u.id !== userId) return u;
+        return { ...u, status: u.status === "active" ? "suspended" : "active" };
+      })
+    );
+  };
+
+  const handleSaveLog = (entry) => {
+    const record = {
+      ...entry,
+      ownerPhone: session?.phone || "unknown",
+      createdAt: new Date().toISOString(),
+    };
+    setLogs((prev) => [record, ...prev]);
+    setActiveTab("history");
+    setNotice("Rekodi ya Smart Daily Log imehifadhiwa.");
+  };
+
+  const totals = useMemo(() => {
+    return logs.reduce(
+      (acc, item) => {
+        acc.eggs += Number(item.eggs || 0);
+        acc.feed += Number(item.feedKg || 0);
+        acc.sales += Number(item.salesTzs || 0);
+        acc.expense += Number(item.expenseTzs || 0);
+        acc.deaths += Number(item.mortality?.qty || 0);
+        return acc;
+      },
+      { eggs: 0, feed: 0, sales: 0, expense: 0, deaths: 0 }
+    );
+  }, [logs]);
+
   return (
-    <form onSubmit={handleSave} style={styles.card}>
-      <div style={styles.header}>
-        <div>
-          <h3 style={styles.title}>Smart Daily Log</h3>
-          <div style={styles.sub}>
-            {farmName} • Jumla: <strong>{totalBirds}</strong> kuku
+    <div style={styles.page}>
+      <header style={styles.header}>
+        <div style={styles.brandRow}>
+          <img src="/icon-192.png" alt="KukuPro OS" style={styles.logo} />
+          <div>
+            <h1 style={styles.brandTitle}>KukuPro OS</h1>
+            <p style={styles.brandSub}>Usimamizi wa Banda la Kuku</p>
           </div>
         </div>
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          style={styles.dateInput}
-        />
-      </div>
 
-      <div style={styles.section}>
-        <div style={styles.rowBetween}>
-          <span style={styles.label}>Makundi ya Banda (Kiotomatiki)</span>
-          <button
-            type="button"
-            onClick={() => setShowAddBatch((v) => !v)}
-            style={styles.linkBtn}
-          >
-            {showAddBatch ? "Funga" : "+ Sajili Kundi"}
-          </button>
-        </div>
-
-        {showAddBatch && (
-          <div style={styles.addBox}>
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Mf. Layers, Broilers, Kienyeji"
-              style={styles.input}
-            />
-            <div style={styles.grid2}>
-              <input
-                type="number"
-                min="1"
-                value={newCount}
-                onChange={(e) => setNewCount(e.target.value)}
-                placeholder="Idadi ya kuku"
-                style={styles.input}
-              />
-              <input
-                type="date"
-                value={newRegDate}
-                onChange={(e) => setNewRegDate(e.target.value)}
-                style={styles.input}
-              />
-            </div>
-            <button type="button" onClick={handleAddBatch} style={styles.btnSecondary}>
-              Hifadhi Kundi
+        <div style={styles.headerActions}>
+          {!isInstalled && (
+            <button type="button" onClick={handleInstallClick} style={styles.installBtn}>
+              Install App
             </button>
-          </div>
-        )}
-
-        {enrichedBatches.length === 0 ? (
-          <div style={styles.emptyNotice}>
-            Hakuna kundi lililosajiliwa kwenye banda hili. Gusa <strong>+ Sajili Kundi</strong> kuanza.
-          </div>
-        ) : (
-          <div style={styles.chips}>
-            {enrichedBatches.map((b) => (
-              <div key={b.id} style={styles.chip}>
-                <strong>{b.name}</strong>: {b.count} • <span>{b.ageLabel}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div style={styles.section}>
-        <span style={styles.label}>Vifo Leo (Kama vipo)</span>
-        <div style={styles.grid2}>
-          <select
-            value={selectedDeathBatch?.id || ""}
-            onChange={(e) => setDeathBatchId(e.target.value)}
-            style={styles.input}
-            disabled={batches.length === 0}
-          >
-            {batches.length === 0 ? (
-              <option value="">Sajili kundi kwanza</option>
-            ) : (
-              batches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name} ({b.count})
-                </option>
-              ))
-            )}
-          </select>
-          <input
-            type="number"
-            min="0"
-            max={selectedDeathBatch?.count ?? 0}
-            value={deathsToday}
-            onChange={(e) => setDeathsToday(e.target.value)}
-            placeholder="Idadi waliokufa"
-            style={styles.input}
-            disabled={batches.length === 0}
-          />
+          )}
+          {session && (
+            <button type="button" onClick={handleLogout} style={styles.logoutBtn}>
+              Toka
+            </button>
+          )}
         </div>
-        {Number(deathsToday) > 0 && selectedDeathBatch && (
-          <div style={styles.ageBadge}>
-            Umri wa waliokufa (kiotomatiki): <strong>{selectedDeathAge}</strong>
-          </div>
+      </header>
+
+      {notice && <div style={styles.notice}>{notice}</div>}
+
+      <main style={styles.main}>
+        {!session ? (
+          <section style={styles.card}>
+            <div style={styles.authTabs}>
+              <button
+                type="button"
+                onClick={() => setAuthMode("login")}
+                style={{ ...styles.authTab, ...(authMode === "login" ? styles.authTabActive : {}) }}
+              >
+                Ingia
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthMode("register")}
+                style={{ ...styles.authTab, ...(authMode === "register" ? styles.authTabActive : {}) }}
+              >
+                Jisajili
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthMode("pay")}
+                style={{ ...styles.authTab, ...(authMode === "pay" ? styles.authTabActive : {}) }}
+              >
+                Malipo
+              </button>
+            </div>
+
+            {authMode === "login" && (
+              <form onSubmit={handleLogin} style={styles.form}>
+                <h2 style={styles.h2}>Ingia KukuPro OS</h2>
+                <input
+                  type="tel"
+                  value={phoneInput}
+                  onChange={(e) => setPhoneInput(e.target.value)}
+                  placeholder="Namba ya simu (mf. 0719181355)"
+                  style={styles.input}
+                  required
+                />
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Nenosiri"
+                  style={styles.input}
+                  required
+                />
+                <button type="submit" style={styles.btnPrimary}>
+                  Ingia
+                </button>
+              </form>
+            )}
+
+            {authMode === "register" && (
+              <form onSubmit={handleRegister} style={styles.form}>
+                <h2 style={styles.h2}>Fungua Akaunti ya Mfugaji</h2>
+                <input
+                  type="text"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder="Jina kamili / Shamba"
+                  style={styles.input}
+                  required
+                />
+                <input
+                  type="tel"
+                  value={phoneInput}
+                  onChange={(e) => setPhoneInput(e.target.value)}
+                  placeholder="Namba ya simu"
+                  style={styles.input}
+                  required
+                />
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Nenosiri (angalau 4)"
+                  style={styles.input}
+                  required
+                />
+                <select
+                  value={planInput}
+                  onChange={(e) => setPlanInput(e.target.value)}
+                  style={styles.input}
+                >
+                  <option value="Mwezi (10,000 TZS)">Mwezi — 10,000 TZS</option>
+                  <option value="Mwaka (100,000 TZS)">Mwaka — 100,000 TZS</option>
+                </select>
+                <button type="submit" style={styles.btnPrimary}>
+                  Endelea Kwenye Malipo
+                </button>
+              </form>
+            )}
+
+            {authMode === "pay" && (
+              <form onSubmit={handleConfirmPayment} style={styles.form}>
+                <h2 style={styles.h2}>Malipo ya Uanachama</h2>
+                <p style={styles.muted}>
+                  Lipa <strong>{planInput}</strong> kwenda M-Pesa / Mixx by Yas / Airtel Money:{" "}
+                  <strong>{PAYMENT_NUMBER}</strong>.
+                </p>
+                <input
+                  type="text"
+                  value={txRefInput}
+                  onChange={(e) => setTxRefInput(e.target.value)}
+                  placeholder="Namba ya muamala (mf. QAB123XYZ)"
+                  style={styles.input}
+                  required
+                />
+                <button type="submit" style={styles.btnPrimary}>
+                  Thibitisha Muamala
+                </button>
+              </form>
+            )}
+          </section>
+        ) : (
+          <>
+            <section style={styles.statsGrid}>
+              <Stat label="Mayai" value={totals.eggs} />
+              <Stat label="Chakula (Kg)" value={totals.feed} />
+              <Stat label="Vifo" value={totals.deaths} />
+              <Stat label="Faida (TZS)" value={totals.sales - totals.expense} />
+            </section>
+
+            <nav style={styles.nav}>
+              <button
+                type="button"
+                onClick={() => setActiveTab("log")}
+                style={{ ...styles.navBtn, ...(activeTab === "log" ? styles.navActive : {}) }}
+              >
+                Smart Log
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("history")}
+                style={{ ...styles.navBtn, ...(activeTab === "history" ? styles.navActive : {}) }}
+              >
+                Rekodi ({logs.length})
+              </button>
+              {session.role === "admin" && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("admin")}
+                  style={{ ...styles.navBtn, ...(activeTab === "admin" ? styles.navActive : {}) }}
+                >
+                  Admin ({users.length})
+                </button>
+              )}
+            </nav>
+
+            {activeTab === "log" && (
+              <SmartDailyLogAuto
+                farmName={`${session.name} — Banda`}
+                onSaveLog={handleSaveLog}
+              />
+            )}
+
+            {activeTab === "history" && (
+              <section style={styles.card}>
+                <h2 style={styles.h2}>Rekodi Zilizohifadhiwa</h2>
+                {logs.length === 0 ? (
+                  <p style={styles.muted}>Hakuna rekodi bado.</p>
+                ) : (
+                  <div style={styles.list}>
+                    {logs.map((item) => (
+                      <div key={item.id} style={styles.listItem}>
+                        <div>
+                          <strong>{item.date}</strong> • {item.farmName}
+                          <div style={styles.muted}>
+                            Kuku: {item.totalBirdsAfter} | Mayai: {item.eggs} | Chakula: {item.feedKg}kg
+                            {item.mortality ? ` | Vifo: ${item.mortality.qty} (${item.mortality.ageAtDeath})` : ""}
+                          </div>
+                        </div>
+                        <div style={styles.money}>
+                          +{Number(item.salesTzs || 0).toLocaleString()} / -{Number(item.expenseTzs || 0).toLocaleString()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {activeTab === "admin" && session.role === "admin" && (
+              <section style={styles.card}>
+                <h2 style={styles.h2}>Admin Panel — Watumiaji & Malipo</h2>
+                <div style={styles.list}>
+                  {users.map((u) => (
+                    <div key={u.id} style={styles.listItem}>
+                      <div>
+                        <strong>{u.name}</strong> ({u.phone}) • <span>{u.role}</span>
+                        <div style={styles.muted}>
+                          Kifurushi: {u.plan} | Hali: <strong>{u.status}</strong>
+                          {u.txRef ? ` | Ref: ${u.txRef}` : ""}
+                        </div>
+                      </div>
+                      {u.role !== "admin" && (
+                        <button
+                          type="button"
+                          onClick={() => toggleUserStatus(u.id)}
+                          style={styles.smallBtn}
+                        >
+                          {u.status === "active" ? "Sitisha" : "Washa"}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         )}
-      </div>
-
-      <div style={styles.grid2}>
-        <NumField label="Mayai Leo" value={eggs} onChange={setEggs} />
-        <NumField label="Chakula (Kg)" value={feedKg} onChange={setFeedKg} />
-        <NumField label="Mauzo (TZS)" value={salesTzs} onChange={setSalesTzs} />
-        <NumField label="Gharama (TZS)" value={expenseTzs} onChange={setExpenseTzs} />
-      </div>
-
-      <button type="submit" style={styles.btnPrimary}>
-        Hifadhi Smart Log
-      </button>
-    </form>
+      </main>
+    </div>
   );
 }
 
-function NumField({ label, value, onChange }) {
+function Stat({ label, value }) {
   return (
-    <label style={styles.field}>
-      <span style={styles.label}>{label}</span>
-      <input
-        type="number"
-        min="0"
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value || 0))}
-        style={styles.input}
-      />
-    </label>
+    <div style={styles.statCard}>
+      <div style={styles.muted}>{label}</div>
+      <div style={styles.statVal}>{Number(value || 0).toLocaleString()}</div>
+    </div>
   );
 }
 
 const styles = {
-  card: {
-    background: "#fff",
-    borderRadius: 14,
-    padding: 14,
-    border: "1px solid #e5e7eb",
-    display: "grid",
-    gap: 12,
-  },
+  page: { minHeight: "100vh", background: "#f0fdf4", color: "#0f172a", fontFamily: "system-ui, sans-serif" },
   header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-  },
-  title: { margin: 0, fontSize: 17, color: "#14532d" },
-  sub: { fontSize: 12, color: "#475569", marginTop: 2 },
-  dateInput: {
-    padding: "6px 8px",
-    borderRadius: 8,
-    border: "1px solid #cbd5e1",
-    fontSize: 13,
-  },
-  section: { display: "grid", gap: 6 },
-  rowBetween: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  linkBtn: {
-    background: "none",
-    border: 0,
-    color: "#166534",
-    fontWeight: 700,
-    cursor: "pointer",
-    fontSize: 12,
-  },
-  addBox: {
-    background: "#f0fdf4",
-    border: "1px solid #bbf7d0",
-    borderRadius: 10,
-    padding: 10,
-    display: "grid",
-    gap: 8,
-  },
-  emptyNotice: {
-    background: "#f8fafc",
-    border: "1px dashed #cbd5e1",
-    borderRadius: 10,
-    padding: 10,
-    fontSize: 12,
-    color: "#475569",
-  },
-  chips: { display: "flex", flexWrap: "wrap", gap: 6 },
-  chip: {
-    background: "#f8fafc",
-    border: "1px solid #e2e8f0",
-    borderRadius: 999,
-    padding: "5px 10px",
-    fontSize: 12,
-  },
-  grid2: { display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 },
-  field: { display: "grid", gap: 4 },
-  label: { fontSize: 12, fontWeight: 600, color: "#334155" },
-  input: {
-    padding: "9px 10px",
-    borderRadius: 8,
-    border: "1px solid #cbd5e1",
-    fontSize: 14,
-    width: "100%",
-    boxSizing: "border-box",
-  },
-  ageBadge: {
-    fontSize: 12,
-    color: "#991b1b",
-    background: "#fef2f2",
-    padding: "6px 10px",
-    borderRadius: 8,
-  },
-  btnSecondary: {
-    padding: 9,
-    borderRadius: 8,
-    border: 0,
-    background: "#15803d",
-    color: "#fff",
-    fontWeight: 600,
-    cursor: "pointer",
-  },
-  btnPrimary: {
-    padding: 11,
-    borderRadius: 10,
-    border: 0,
     background: "#166534",
     color: "#fff",
-    fontWeight: 700,
-    cursor: "pointer",
+    padding: "14px 16px",
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 10,
+    position: "sticky",
+    top: 0,
+    zIndex: 10,
   },
+  brandRow: { display: "flex", alignItems: "center", gap: 10 },
+  logo: { width: 38, height: 38, borderRadius: 10, background: "#fff" },
+  brandTitle: { margin: 0, fontSize: 17 },
+  brandSub: { margin: 0, fontSize: 11, opacity: 0.9 },
+  headerActions: { display: "flex", gap: 8 },
+  installBtn: { background: "#fff", color: "#14532d", border: 0, borderRadius: 8, padding: "8px 11px", fontWeight: 700, cursor: "pointer", fontSize: 12 },
+  logoutBtn: { background: "#14532d", color: "#fff", border: "1px solid #86efac", borderRadius: 8, padding: "8px 11px", fontWeight: 600, cursor: "pointer", fontSize: 12 },
+  notice: { background: "#dcfce7", color: "#14532d", padding: "10px 16px", fontSize: 13, fontWeight: 600 },
+  main: { maxWidth: 920, margin: "0 auto", padding: 14, display: "grid", gap: 12 },
+  card: { background: "#fff", borderRadius: 14, padding: 14, border: "1px solid #dcfce7", display: "grid", gap: 12 },
+  authTabs: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 },
+  authTab: { padding: 9, borderRadius: 8, border: "1px solid #cbd5e1", background: "#f8fafc", fontWeight: 600, cursor: "pointer" },
+  authTabActive: { background: "#166534", color: "#fff", borderColor: "#166534" },
+  form: { display: "grid", gap: 10 },
+  h2: { margin: 0, fontSize: 17, color: "#14532d" },
+  input: { padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 14, width: "100%", boxSizing: "border-box" },
+  btnPrimary: { padding: 11, borderRadius: 10, border: 0, background: "#166534", color: "#fff", fontWeight: 700, cursor: "pointer" },
+  statsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8 },
+  statCard: { background: "#fff", borderRadius: 12, padding: 12, border: "1px solid #dcfce7" },
+  statVal: { fontSize: 20, fontWeight: 800, color: "#166534", marginTop: 4 },
+  nav: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 },
+  navBtn: { padding: 9, borderRadius: 8, border: "1px solid #bbf7d0", background: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 13 },
+  navActive: { background: "#166534", color: "#fff", borderColor: "#166534" },
+  list: { display: "grid", gap: 8 },
+  listItem: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" },
+  muted: { fontSize: 12, color: "#475569" },
+  money: { fontSize: 12, fontWeight: 700, color: "#14532d", whiteSpace: "nowrap" },
+  smallBtn: { padding: "7px 10px", borderRadius: 8, border: 0, background: "#166534", color: "#fff", fontWeight: 600, cursor: "pointer", fontSize: 12 },
 };
