@@ -62,7 +62,7 @@ const COPY = {
     welcome: "Karibu",
     logout: "Toka",
     tabDashboard: "Smart Log",
-    tabFarm: "Banda",
+    tabFarm: "Mabanda",
     tabVaccines: "Chanjo",
     tabReports: "Ripoti",
     eggs: "Mayai",
@@ -73,17 +73,26 @@ const COPY = {
     sales: "Mauzo",
     profit: "Faida / Hasara",
     survival: "Uendelevu",
-    farmSetupTitle: "Usajili wa Shamba / Banda",
-    farmNameLabel: "Jina la Shamba / Banda",
-    farmNamePh: "mf. Kuku Kienyeji Banda 1",
+    selectCoop: "Chagua Banda",
+    addCoopBtn: "+ Banda Jipya",
+    coopsListTitle: "Mabanda Yaliyosajiliwa",
+    noCoops: "Hakuna banda lililosajiliwa bado. Sajili banda la kwanza hapa chini.",
+    activeCoop: "Linatumika",
+    chooseCoop: "Chagua",
+    deleteCoop: "Futa",
+    totalBirds: "Jumla ya kuku",
+    farmSetupTitle: "Sajili Banda Jipya",
+    farmNameLabel: "Jina la Banda",
+    farmNamePh: "mf. Banda 1 - Kienyeji",
     startDateLabel: "Tarehe ya kuingiza kuku",
     roosters: "Majogoo",
     hens: "Matetea",
     chicks: "Vifaranga (0-1m)",
     growers: "Miezi 1-3",
     finishers: "Miezi 3-6",
-    saveFarm: "Hifadhi Usajili wa Banda",
-    farmSaved: "Taarifa za banda zimehifadhiwa!",
+    saveFarm: "Hifadhi Banda Jipya",
+    farmSaved: "Banda jipya limesajiliwa!",
+    coopDeleted: "Banda limefutwa.",
     dailyLogTitle: "Smart Daily Log (Kila Siku)",
     dateLabel: "Tarehe",
     deathsSection: "Vifo vya Leo (Kama vipo)",
@@ -102,12 +111,12 @@ const COPY = {
     addVacNamePh: "Jina la chanjo / dawa ya ziada",
     addVacDate: "Tarehe",
     addVacBtn: "Ongeza Chanjo",
-    reportsTitle: "Ripoti ya Shamba",
+    reportsTitle: "Ripoti ya Banda",
     week: "Wiki (Siku 7)",
     month: "Mwezi (Siku 30)",
     all: "Jumla",
     downloadExcel: "Pakua Excel (CSV)",
-    noLogs: "Hakuna rekodi za kila siku bado.",
+    noLogs: "Hakuna rekodi za kila siku kwenye banda hili bado.",
     paymentTitle: "Maelezo ya Malipo (Uanachama)",
     paymentDesc: "Vifurushi: 10,000 TZS/mwezi au 100,000 TZS/mwaka. Lipa kisha weka namba ya muamala.",
     planMonth: "Mwezi (10,000 TZS)",
@@ -143,7 +152,7 @@ const COPY = {
     welcome: "Welcome",
     logout: "Logout",
     tabDashboard: "Smart Log",
-    tabFarm: "Farm",
+    tabFarm: "Coops",
     tabVaccines: "Vaccines",
     tabReports: "Reports",
     eggs: "Eggs",
@@ -154,17 +163,26 @@ const COPY = {
     sales: "Sales",
     profit: "Profit / Loss",
     survival: "Sustainability",
-    farmSetupTitle: "Farm / Coop Registration",
-    farmNameLabel: "Farm / Coop Name",
-    farmNamePh: "e.g. Local Chicken Coop 1",
+    selectCoop: "Select Coop",
+    addCoopBtn: "+ New Coop",
+    coopsListTitle: "Registered Coops",
+    noCoops: "No coops registered yet. Add your first coop below.",
+    activeCoop: "Active",
+    chooseCoop: "Select",
+    deleteCoop: "Delete",
+    totalBirds: "Total birds",
+    farmSetupTitle: "Register New Coop",
+    farmNameLabel: "Coop Name",
+    farmNamePh: "e.g. Coop 1 - Layers",
     startDateLabel: "Flock start date",
     roosters: "Roosters",
     hens: "Hens",
     chicks: "Chicks (0-1m)",
     growers: "1-3 Months",
     finishers: "3-6 Months",
-    saveFarm: "Save Farm Setup",
-    farmSaved: "Farm setup saved!",
+    saveFarm: "Save New Coop",
+    farmSaved: "New coop registered!",
+    coopDeleted: "Coop deleted.",
     dailyLogTitle: "Smart Daily Log",
     dateLabel: "Date",
     deathsSection: "Deaths Today (Optional)",
@@ -183,12 +201,12 @@ const COPY = {
     addVacNamePh: "Extra vaccine / treatment name",
     addVacDate: "Date",
     addVacBtn: "Add Vaccine",
-    reportsTitle: "Farm Report",
+    reportsTitle: "Coop Report",
     week: "Week (7 Days)",
     month: "Month (30 Days)",
     all: "All Time",
     downloadExcel: "Download Excel (CSV)",
-    noLogs: "No daily records yet.",
+    noLogs: "No daily records for this coop yet.",
     paymentTitle: "Payment Details (Membership)",
     paymentDesc: "Plans: 10,000 TZS/month or 100,000 TZS/year. Pay then enter transaction ID.",
     planMonth: "Monthly (10,000 TZS)",
@@ -218,6 +236,16 @@ const COPY = {
   },
 };
 
+const EMPTY_COOP_FORM = {
+  name: "",
+  startDate: new Date().toISOString().slice(0, 10),
+  roosters: 0,
+  hens: 0,
+  chicks: 0,
+  growers: 0,
+  finishers: 0,
+};
+
 function readJson(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
@@ -238,6 +266,24 @@ function addDays(dateStr, days) {
   if (Number.isNaN(d.getTime())) return new Date().toISOString().slice(0, 10);
   d.setDate(d.getDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+function coopBirdCount(f) {
+  return (
+    Number(f?.roosters || 0) +
+    Number(f?.hens || 0) +
+    Number(f?.chicks || 0) +
+    Number(f?.growers || 0) +
+    Number(f?.finishers || 0)
+  );
+}
+
+function buildDefaultVaccines(startDate) {
+  return DEFAULT_VACCINES.map((v) => ({
+    ...v,
+    dueDate: addDays(startDate, v.dayOffset),
+    done: false,
+  }));
 }
 
 function LangSwitch({ lang, onChange }) {
@@ -287,21 +333,18 @@ export default function App() {
     }
   });
 
-  // Per-user data states
+  // Multi-coop states
   const userId = currentUser?.id || "guest";
-  const farmKey = `kukupro_farm_${userId}`;
-  const logsKey = `kukupro_smart_logs_${userId}`;
-  const vacKey = `kukupro_vaccines_${userId}`;
+  const farmsKey = `kukupro_farms_${userId}`;
+  const activeFarmKey = `kukupro_active_farm_${userId}`;
 
-  const [farm, setFarm] = useState({
-    name: "",
-    startDate: new Date().toISOString().slice(0, 10),
-    roosters: 0,
-    hens: 0,
-    chicks: 0,
-    growers: 0,
-    finishers: 0,
-  });
+  const [farms, setFarms] = useState([]);
+  const [activeFarmId, setActiveFarmId] = useState("");
+  const [coopForm, setCoopForm] = useState(EMPTY_COOP_FORM);
+
+  const logsKey = `kukupro_smart_logs_${userId}_${activeFarmId || "none"}`;
+  const vacKey = `kukupro_vaccines_${userId}_${activeFarmId || "none"}`;
+
   const [logs, setLogs] = useState([]);
   const [vaccines, setVaccines] = useState([]);
   const [toast, setToast] = useState("");
@@ -332,30 +375,53 @@ export default function App() {
 
   useEffect(() => {
     if (!currentUser) return;
-    const savedFarm = readJson(farmKey, {
-      name: "",
-      startDate: new Date().toISOString().slice(0, 10),
-      roosters: 0,
-      hens: 0,
-      chicks: 0,
-      growers: 0,
-      finishers: 0,
-    });
-    setFarm(savedFarm);
-    setLogs(readJson(logsKey, []));
-    const savedVac = readJson(vacKey, null);
-    if (savedVac && Array.isArray(savedVac)) {
-      setVaccines(savedVac);
-    } else {
-      const initial = DEFAULT_VACCINES.map((v) => ({
-        ...v,
-        dueDate: addDays(savedFarm.startDate, v.dayOffset),
-        done: false,
-      }));
-      setVaccines(initial);
+    let loadedFarms = readJson(farmsKey, []);
+    // Migrate single legacy farm if present
+    if (!loadedFarms.length) {
+      const legacy = readJson(`kukupro_farm_${userId}`, null);
+      if (legacy && (legacy.name || coopBirdCount(legacy) > 0)) {
+        const migrated = { id: "farm_legacy", ...legacy, name: legacy.name || "Banda 1" };
+        loadedFarms = [migrated];
+        writeJson(farmsKey, loadedFarms);
+        const legacyLogs = readJson(`kukupro_smart_logs_${userId}`, []);
+        if (legacyLogs.length) writeJson(`kukupro_smart_logs_${userId}_farm_legacy`, legacyLogs);
+        const legacyVac = readJson(`kukupro_vaccines_${userId}`, null);
+        if (legacyVac) writeJson(`kukupro_vaccines_${userId}_farm_legacy`, legacyVac);
+      }
     }
+    setFarms(loadedFarms);
+    const savedActive = localStorage.getItem(activeFarmKey) || "";
+    const chosenId = loadedFarms.some((f) => f.id === savedActive)
+      ? savedActive
+      : loadedFarms[0]?.id || "";
+    setActiveFarmId(chosenId);
     setTab("dashboard");
   }, [userId]);
+
+  useEffect(() => {
+    if (!currentUser || !activeFarmId) {
+      setLogs([]);
+      setVaccines([]);
+      return;
+    }
+    try {
+      localStorage.setItem(activeFarmKey, activeFarmId);
+    } catch (_) {}
+    setLogs(readJson(logsKey, []));
+    const currentCoop = farms.find((f) => f.id === activeFarmId);
+    const savedVac = readJson(vacKey, null);
+    if (Array.isArray(savedVac)) {
+      setVaccines(savedVac);
+    } else {
+      setVaccines(buildDefaultVaccines(currentCoop?.startDate));
+    }
+    setShowPreview(false);
+  }, [userId, activeFarmId, farms.length]);
+
+  const activeCoop = useMemo(
+    () => farms.find((f) => f.id === activeFarmId) || null,
+    [farms, activeFarmId]
+  );
 
   const showToast = (msg) => {
     setToast(msg);
@@ -442,34 +508,45 @@ export default function App() {
     writeJson(MEMBERS_KEY, next);
   };
 
-  // Farm setup handler
-  const handleSaveFarm = (e) => {
+  // Multi-coop handlers
+  const handleCreateCoop = (e) => {
     e.preventDefault();
-    const clean = {
-      name: farm.name.trim(),
-      startDate: farm.startDate,
-      roosters: Math.max(0, Number(farm.roosters || 0)),
-      hens: Math.max(0, Number(farm.hens || 0)),
-      chicks: Math.max(0, Number(farm.chicks || 0)),
-      growers: Math.max(0, Number(farm.growers || 0)),
-      finishers: Math.max(0, Number(farm.finishers || 0)),
+    if (!coopForm.name.trim()) return;
+    const created = {
+      id: `farm_${Date.now()}`,
+      name: coopForm.name.trim(),
+      startDate: coopForm.startDate,
+      roosters: Math.max(0, Number(coopForm.roosters || 0)),
+      hens: Math.max(0, Number(coopForm.hens || 0)),
+      chicks: Math.max(0, Number(coopForm.chicks || 0)),
+      growers: Math.max(0, Number(coopForm.growers || 0)),
+      finishers: Math.max(0, Number(coopForm.finishers || 0)),
     };
-    setFarm(clean);
-    writeJson(farmKey, clean);
-
-    const updatedVac = DEFAULT_VACCINES.map((v) => {
-      const existing = vaccines.find((x) => x.id === v.id);
-      return {
-        ...v,
-        dueDate: addDays(clean.startDate, v.dayOffset),
-        done: existing?.done || false,
-      };
-    });
-    const customVac = vaccines.filter((x) => !DEFAULT_VACCINES.some((d) => d.id === x.id));
-    const mergedVac = [...updatedVac, ...customVac];
-    setVaccines(mergedVac);
-    writeJson(vacKey, mergedVac);
+    const nextFarms = [...farms, created];
+    setFarms(nextFarms);
+    writeJson(farmsKey, nextFarms);
+    setActiveFarmId(created.id);
+    const initialVac = buildDefaultVaccines(created.startDate);
+    writeJson(`kukupro_vaccines_${userId}_${created.id}`, initialVac);
+    setVaccines(initialVac);
+    setLogs([]);
+    setCoopForm({ ...EMPTY_COOP_FORM, startDate: new Date().toISOString().slice(0, 10) });
     showToast(t.farmSaved);
+    setTab("dashboard");
+  };
+
+  const handleDeleteCoop = (id) => {
+    const nextFarms = farms.filter((f) => f.id !== id);
+    setFarms(nextFarms);
+    writeJson(farmsKey, nextFarms);
+    try {
+      localStorage.removeItem(`kukupro_smart_logs_${userId}_${id}`);
+      localStorage.removeItem(`kukupro_vaccines_${userId}_${id}`);
+    } catch (_) {}
+    if (activeFarmId === id) {
+      setActiveFarmId(nextFarms[0]?.id || "");
+    }
+    showToast(t.coopDeleted);
   };
 
   // Daily log save
@@ -483,8 +560,10 @@ export default function App() {
   const pendingSales = Number(salesTzs || 0);
 
   const handleConfirmSaveLog = () => {
+    if (!activeFarmId) return;
     const entry = {
-      id: `log_${userId}_${Date.now()}`,
+      id: `log_${userId}_${activeFarmId}_${Date.now()}`,
+      farmId: activeFarmId,
       date: logDate,
       deaths: pendingDeaths,
       deathBreakdown: {
@@ -528,12 +607,12 @@ export default function App() {
   const toggleVacDone = (id) => {
     const next = vaccines.map((v) => (v.id === id ? { ...v, done: !v.done } : v));
     setVaccines(next);
-    writeJson(vacKey, next);
+    if (activeFarmId) writeJson(vacKey, next);
   };
 
   const handleAddVac = (e) => {
     e.preventDefault();
-    if (!newVacName.trim()) return;
+    if (!newVacName.trim() || !activeFarmId) return;
     const next = [
       ...vaccines,
       { id: `vc_${Date.now()}`, name: newVacName.trim(), dueDate: newVacDate, note: "Extra", done: false },
@@ -543,13 +622,8 @@ export default function App() {
     setNewVacName("");
   };
 
-  // Totals & Reports
-  const initialBirds =
-    Number(farm.roosters || 0) +
-    Number(farm.hens || 0) +
-    Number(farm.chicks || 0) +
-    Number(farm.growers || 0) +
-    Number(farm.finishers || 0);
+  // Totals & Reports for active coop
+  const initialBirds = coopBirdCount(activeCoop);
 
   const totals = useMemo(() => {
     const eggsT = logs.reduce((s, l) => s + Number(l.eggs || 0), 0);
@@ -572,6 +646,7 @@ export default function App() {
 
   const downloadCSV = () => {
     const headers = [
+      "Coop",
       "Date",
       "Deaths",
       "Eggs",
@@ -584,7 +659,9 @@ export default function App() {
       "Medicine",
       "MedCost(TZS)",
     ];
+    const coopLabel = (activeCoop?.name || "Coop").replace(/"/g, '""');
     const rows = filteredLogs.map((l) => [
+      `"${coopLabel}"`,
       l.date,
       l.deaths,
       l.eggs,
@@ -602,7 +679,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `KukuPro_Report_${reportFilter}.csv`;
+    a.download = `KukuPro_${coopLabel}_${reportFilter}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -686,7 +763,7 @@ export default function App() {
           <div>
             <div style={{ fontWeight: 700, fontSize: 16 }}>KukuPro OS</div>
             <div style={{ fontSize: 11, opacity: 0.9 }}>
-              {t.welcome}, {currentUser.fullName} {farm.name ? `• ${farm.name}` : ""}
+              {t.welcome}, {currentUser.fullName} {activeCoop ? `• ${activeCoop.name}` : ""}
             </div>
           </div>
         </div>
@@ -698,7 +775,7 @@ export default function App() {
 
       <nav style={{ ...ui.nav, gridTemplateColumns: isAdmin ? "repeat(5, 1fr)" : "repeat(4, 1fr)" }}>
         <button onClick={() => setTab("dashboard")} style={tab === "dashboard" ? ui.tabActive : ui.tab}>{t.tabDashboard}</button>
-        <button onClick={() => setTab("farm")} style={tab === "farm" ? ui.tabActive : ui.tab}>{t.tabFarm}</button>
+        <button onClick={() => setTab("farm")} style={tab === "farm" ? ui.tabActive : ui.tab}>{t.tabFarm} ({farms.length})</button>
         <button onClick={() => setTab("vaccines")} style={tab === "vaccines" ? ui.tabActive : ui.tab}>{t.tabVaccines}</button>
         <button onClick={() => setTab("reports")} style={tab === "reports" ? ui.tabActive : ui.tab}>{t.tabReports}</button>
         {isAdmin && <button onClick={() => setTab("admin")} style={tab === "admin" ? ui.tabActive : ui.tab}>{t.admin}</button>}
@@ -707,119 +784,226 @@ export default function App() {
       <main style={ui.main}>
         {toast && <div style={ui.okBox}>{toast}</div>}
 
+        {tab !== "admin" && (
+          <div style={ui.coopBar}>
+            <select
+              value={activeFarmId}
+              onChange={(e) => setActiveFarmId(e.target.value)}
+              style={ui.input}
+            >
+              {farms.length === 0 ? (
+                <option value="">{t.selectCoop}</option>
+              ) : (
+                farms.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name} ({coopBirdCount(f)})
+                  </option>
+                ))
+              )}
+            </select>
+            <button type="button" onClick={() => setTab("farm")} style={ui.smallBtn}>
+              {t.addCoopBtn}
+            </button>
+          </div>
+        )}
+
         {tab === "dashboard" && (
           <>
-            <div style={ui.kpiGrid}>
-              <div style={ui.kpi}><span>{t.eggs}</span><strong>{totals.eggsT}</strong></div>
-              <div style={ui.kpi}><span>{t.deaths}</span><strong style={{ color: "#b91c1c" }}>{totals.deathsT}</strong></div>
-              <div style={ui.kpi}><span>{t.feed}</span><strong>{totals.feedT}</strong></div>
-              <div style={ui.kpi}><span>{t.sales}</span><strong>{totals.salesT.toLocaleString()}</strong></div>
-              <div style={ui.kpi}><span>{t.expense}</span><strong>{totals.expenseT.toLocaleString()}</strong></div>
-              <div style={ui.kpi}>
-                <span>{t.profit}</span>
-                <strong style={{ color: totals.profitT < 0 ? "#b91c1c" : "#15803d" }}>
-                  {totals.profitT.toLocaleString()}
-                </strong>
+            {!activeCoop ? (
+              <div style={ui.card}>
+                <h3 style={ui.h3}>{t.coopsListTitle}</h3>
+                <p style={ui.muted}>{t.noCoops}</p>
+                <button type="button" onClick={() => setTab("farm")} style={ui.btn}>
+                  {t.addCoopBtn}
+                </button>
               </div>
-              <div style={ui.kpi}><span>{t.survival}</span><strong>{totals.survival.toFixed(1)}%</strong></div>
-              <div style={ui.kpi}><span>{t.manure}</span><strong>{totals.manureT}</strong></div>
-            </div>
-
-            <div style={ui.card}>
-              <div style={ui.rowBetween}>
-                <h3 style={ui.h3}>{t.dailyLogTitle}</h3>
-                <input type="date" value={logDate} onChange={(e) => setLogDate(e.target.value)} style={ui.dateInput} />
-              </div>
-
-              <div style={ui.subTitle}>{t.deathsSection}</div>
-              <div style={ui.grid3}>
-                <div style={ui.field}><label style={ui.label}>{t.roosters}</label><input type="number" min="0" value={dRoosters} onChange={(e) => setDRoosters(e.target.value)} placeholder="0" style={ui.input} /></div>
-                <div style={ui.field}><label style={ui.label}>{t.hens}</label><input type="number" min="0" value={dHens} onChange={(e) => setDHens(e.target.value)} placeholder="0" style={ui.input} /></div>
-                <div style={ui.field}><label style={ui.label}>{t.chicks}</label><input type="number" min="0" value={dChicks} onChange={(e) => setDChicks(e.target.value)} placeholder="0" style={ui.input} /></div>
-                <div style={ui.field}><label style={ui.label}>{t.growers}</label><input type="number" min="0" value={dGrowers} onChange={(e) => setDGrowers(e.target.value)} placeholder="0" style={ui.input} /></div>
-                <div style={ui.field}><label style={ui.label}>{t.finishers}</label><input type="number" min="0" value={dFinishers} onChange={(e) => setDFinishers(e.target.value)} placeholder="0" style={ui.input} /></div>
-              </div>
-
-              <div style={ui.grid2}>
-                <div style={ui.field}><label style={ui.label}>{t.eggs}</label><input type="number" min="0" value={eggs} onChange={(e) => setEggs(e.target.value)} placeholder="0" style={ui.input} /></div>
-                <div style={ui.field}><label style={ui.label}>{t.feed}</label><input type="number" min="0" step="0.1" value={feedKg} onChange={(e) => setFeedKg(e.target.value)} placeholder="0" style={ui.input} /></div>
-                <div style={ui.field}><label style={ui.label}>{t.manure}</label><input type="number" min="0" step="0.1" value={manureKg} onChange={(e) => setManureKg(e.target.value)} placeholder="0" style={ui.input} /></div>
-                <div style={ui.field}><label style={ui.label}>{t.expense} (TZS)</label><input type="number" min="0" value={expenseTzs} onChange={(e) => setExpenseTzs(e.target.value)} placeholder="0" style={ui.input} /></div>
-                <div style={ui.field}><label style={ui.label}>{t.sales} (TZS)</label><input type="number" min="0" value={salesTzs} onChange={(e) => setSalesTzs(e.target.value)} placeholder="0" style={ui.input} /></div>
-              </div>
-
-              <div style={ui.subTitle}>{t.treatmentSection}</div>
-              <div style={ui.grid2}>
-                <input placeholder={t.diseasePh} value={disease} onChange={(e) => setDisease(e.target.value)} style={ui.input} />
-                <input placeholder={t.medPh} value={medicine} onChange={(e) => setMedicine(e.target.value)} style={ui.input} />
-              </div>
-              <input type="number" min="0" placeholder={t.medCostPh} value={medCost} onChange={(e) => setMedCost(e.target.value)} style={ui.input} />
-
-              {!showPreview ? (
-                <button type="button" onClick={() => setShowPreview(true)} style={ui.btn}>{t.previewBtn}</button>
-              ) : (
-                <div style={ui.previewBox}>
-                  <strong style={{ color: "#14532d" }}>{t.previewTitle} ({logDate})</strong>
-                  <div style={{ fontSize: 13 }}>
-                    {t.deaths}: <strong>{pendingDeaths}</strong> • {t.eggs}: <strong>{eggs || 0}</strong> • {t.sales}: <strong>{pendingSales.toLocaleString()}</strong> • {t.expense}: <strong>{pendingExpense.toLocaleString()}</strong>
+            ) : (
+              <>
+                <div style={ui.kpiGrid}>
+                  <div style={ui.kpi}><span>{t.eggs}</span><strong>{totals.eggsT}</strong></div>
+                  <div style={ui.kpi}><span>{t.deaths}</span><strong style={{ color: "#b91c1c" }}>{totals.deathsT}</strong></div>
+                  <div style={ui.kpi}><span>{t.feed}</span><strong>{totals.feedT}</strong></div>
+                  <div style={ui.kpi}><span>{t.sales}</span><strong>{totals.salesT.toLocaleString()}</strong></div>
+                  <div style={ui.kpi}><span>{t.expense}</span><strong>{totals.expenseT.toLocaleString()}</strong></div>
+                  <div style={ui.kpi}>
+                    <span>{t.profit}</span>
+                    <strong style={{ color: totals.profitT < 0 ? "#b91c1c" : "#15803d" }}>
+                      {totals.profitT.toLocaleString()}
+                    </strong>
                   </div>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button type="button" onClick={handleConfirmSaveLog} style={{ ...ui.btn, flex: 1 }}>{t.saveLogBtn}</button>
-                    <button type="button" onClick={() => setShowPreview(false)} style={ui.ghostBtn}>{t.cancelBtn}</button>
-                  </div>
+                  <div style={ui.kpi}><span>{t.survival}</span><strong>{totals.survival.toFixed(1)}%</strong></div>
+                  <div style={ui.kpi}><span>{t.manure}</span><strong>{totals.manureT}</strong></div>
                 </div>
-              )}
-            </div>
+
+                <div style={ui.card}>
+                  <div style={ui.rowBetween}>
+                    <div>
+                      <h3 style={ui.h3}>{t.dailyLogTitle}</h3>
+                      <div style={ui.muted}>{activeCoop.name} • {t.totalBirds}: {initialBirds}</div>
+                    </div>
+                    <input type="date" value={logDate} onChange={(e) => setLogDate(e.target.value)} style={ui.dateInput} />
+                  </div>
+
+                  <div style={ui.subTitle}>{t.deathsSection}</div>
+                  <div style={ui.grid3}>
+                    <div style={ui.field}><label style={ui.label}>{t.roosters}</label><input type="number" min="0" value={dRoosters} onChange={(e) => setDRoosters(e.target.value)} placeholder="0" style={ui.input} /></div>
+                    <div style={ui.field}><label style={ui.label}>{t.hens}</label><input type="number" min="0" value={dHens} onChange={(e) => setDHens(e.target.value)} placeholder="0" style={ui.input} /></div>
+                    <div style={ui.field}><label style={ui.label}>{t.chicks}</label><input type="number" min="0" value={dChicks} onChange={(e) => setDChicks(e.target.value)} placeholder="0" style={ui.input} /></div>
+                    <div style={ui.field}><label style={ui.label}>{t.growers}</label><input type="number" min="0" value={dGrowers} onChange={(e) => setDGrowers(e.target.value)} placeholder="0" style={ui.input} /></div>
+                    <div style={ui.field}><label style={ui.label}>{t.finishers}</label><input type="number" min="0" value={dFinishers} onChange={(e) => setDFinishers(e.target.value)} placeholder="0" style={ui.input} /></div>
+                  </div>
+
+                  <div style={ui.grid2}>
+                    <div style={ui.field}><label style={ui.label}>{t.eggs}</label><input type="number" min="0" value={eggs} onChange={(e) => setEggs(e.target.value)} placeholder="0" style={ui.input} /></div>
+                    <div style={ui.field}><label style={ui.label}>{t.feed}</label><input type="number" min="0" step="0.1" value={feedKg} onChange={(e) => setFeedKg(e.target.value)} placeholder="0" style={ui.input} /></div>
+                    <div style={ui.field}><label style={ui.label}>{t.manure}</label><input type="number" min="0" step="0.1" value={manureKg} onChange={(e) => setManureKg(e.target.value)} placeholder="0" style={ui.input} /></div>
+                    <div style={ui.field}><label style={ui.label}>{t.expense} (TZS)</label><input type="number" min="0" value={expenseTzs} onChange={(e) => setExpenseTzs(e.target.value)} placeholder="0" style={ui.input} /></div>
+                    <div style={ui.field}><label style={ui.label}>{t.sales} (TZS)</label><input type="number" min="0" value={salesTzs} onChange={(e) => setSalesTzs(e.target.value)} placeholder="0" style={ui.input} /></div>
+                  </div>
+
+                  <div style={ui.subTitle}>{t.treatmentSection}</div>
+                  <div style={ui.grid2}>
+                    <input placeholder={t.diseasePh} value={disease} onChange={(e) => setDisease(e.target.value)} style={ui.input} />
+                    <input placeholder={t.medPh} value={medicine} onChange={(e) => setMedicine(e.target.value)} style={ui.input} />
+                  </div>
+                  <input type="number" min="0" placeholder={t.medCostPh} value={medCost} onChange={(e) => setMedCost(e.target.value)} style={ui.input} />
+
+                  {!showPreview ? (
+                    <button type="button" onClick={() => setShowPreview(true)} style={ui.btn}>{t.previewBtn}</button>
+                  ) : (
+                    <div style={ui.previewBox}>
+                      <strong style={{ color: "#14532d" }}>{t.previewTitle} ({logDate})</strong>
+                      <div style={{ fontSize: 13 }}>
+                        {t.deaths}: <strong>{pendingDeaths}</strong> • {t.eggs}: <strong>{eggs || 0}</strong> • {t.sales}: <strong>{pendingSales.toLocaleString()}</strong> • {t.expense}: <strong>{pendingExpense.toLocaleString()}</strong>
+                      </div>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button type="button" onClick={handleConfirmSaveLog} style={{ ...ui.btn, flex: 1 }}>{t.saveLogBtn}</button>
+                        <button type="button" onClick={() => setShowPreview(false)} style={ui.ghostBtn}>{t.cancelBtn}</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </>
         )}
 
         {tab === "farm" && (
-          <form onSubmit={handleSaveFarm} style={ui.card}>
-            <h3 style={ui.h3}>{t.farmSetupTitle}</h3>
-            <div style={ui.field}><label style={ui.label}>{t.farmNameLabel}</label><input placeholder={t.farmNamePh} value={farm.name} onChange={(e) => setFarm({ ...farm, name: e.target.value })} style={ui.input} /></div>
-            <div style={ui.field}><label style={ui.label}>{t.startDateLabel}</label><input type="date" value={farm.startDate} onChange={(e) => setFarm({ ...farm, startDate: e.target.value })} style={ui.input} /></div>
-            <div style={ui.grid2}>
-              <div style={ui.field}><label style={ui.label}>{t.roosters}</label><input type="number" min="0" value={farm.roosters} onChange={(e) => setFarm({ ...farm, roosters: e.target.value })} style={ui.input} /></div>
-              <div style={ui.field}><label style={ui.label}>{t.hens}</label><input type="number" min="0" value={farm.hens} onChange={(e) => setFarm({ ...farm, hens: e.target.value })} style={ui.input} /></div>
-              <div style={ui.field}><label style={ui.label}>{t.chicks}</label><input type="number" min="0" value={farm.chicks} onChange={(e) => setFarm({ ...farm, chicks: e.target.value })} style={ui.input} /></div>
-              <div style={ui.field}><label style={ui.label}>{t.growers}</label><input type="number" min="0" value={farm.growers} onChange={(e) => setFarm({ ...farm, growers: e.target.value })} style={ui.input} /></div>
-              <div style={ui.field}><label style={ui.label}>{t.finishers}</label><input type="number" min="0" value={farm.finishers} onChange={(e) => setFarm({ ...farm, finishers: e.target.value })} style={ui.input} /></div>
+          <div style={ui.stack}>
+            <div style={ui.card}>
+              <h3 style={ui.h3}>{t.coopsListTitle}</h3>
+              {farms.length === 0 ? (
+                <p style={ui.muted}>{t.noCoops}</p>
+              ) : (
+                farms.map((f) => {
+                  const isCurrent = f.id === activeFarmId;
+                  return (
+                    <div key={f.id} style={ui.rowCard}>
+                      <div>
+                        <strong>{f.name}</strong> • {t.totalBirds}: {coopBirdCount(f)}
+                        <div style={ui.muted}>{t.startDateLabel}: {f.startDate}</div>
+                      </div>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveFarmId(f.id);
+                            setTab("dashboard");
+                          }}
+                          style={isCurrent ? ui.smallBtn : ui.ghostSmall}
+                        >
+                          {isCurrent ? t.activeCoop : t.chooseCoop}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCoop(f.id)}
+                          style={ui.dangerSmall}
+                        >
+                          {t.deleteCoop}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
-            <button type="submit" style={ui.btn}>{t.saveFarm}</button>
-          </form>
+
+            <form onSubmit={handleCreateCoop} style={ui.card}>
+              <h3 style={ui.h3}>{t.farmSetupTitle}</h3>
+              <div style={ui.field}>
+                <label style={ui.label}>{t.farmNameLabel}</label>
+                <input
+                  placeholder={t.farmNamePh}
+                  value={coopForm.name}
+                  onChange={(e) => setCoopForm({ ...coopForm, name: e.target.value })}
+                  style={ui.input}
+                  required
+                />
+              </div>
+              <div style={ui.field}>
+                <label style={ui.label}>{t.startDateLabel}</label>
+                <input
+                  type="date"
+                  value={coopForm.startDate}
+                  onChange={(e) => setCoopForm({ ...coopForm, startDate: e.target.value })}
+                  style={ui.input}
+                />
+              </div>
+              <div style={ui.grid2}>
+                <div style={ui.field}><label style={ui.label}>{t.roosters}</label><input type="number" min="0" value={coopForm.roosters} onChange={(e) => setCoopForm({ ...coopForm, roosters: e.target.value })} style={ui.input} /></div>
+                <div style={ui.field}><label style={ui.label}>{t.hens}</label><input type="number" min="0" value={coopForm.hens} onChange={(e) => setCoopForm({ ...coopForm, hens: e.target.value })} style={ui.input} /></div>
+                <div style={ui.field}><label style={ui.label}>{t.chicks}</label><input type="number" min="0" value={coopForm.chicks} onChange={(e) => setCoopForm({ ...coopForm, chicks: e.target.value })} style={ui.input} /></div>
+                <div style={ui.field}><label style={ui.label}>{t.growers}</label><input type="number" min="0" value={coopForm.growers} onChange={(e) => setCoopForm({ ...coopForm, growers: e.target.value })} style={ui.input} /></div>
+                <div style={ui.field}><label style={ui.label}>{t.finishers}</label><input type="number" min="0" value={coopForm.finishers} onChange={(e) => setCoopForm({ ...coopForm, finishers: e.target.value })} style={ui.input} /></div>
+              </div>
+              <button type="submit" style={ui.btn}>{t.saveFarm}</button>
+            </form>
+          </div>
         )}
 
         {tab === "vaccines" && (
           <div style={ui.stack}>
             <div style={ui.card}>
-              <h3 style={ui.h3}>{t.vaccinesTitle}</h3>
-              {vaccines.map((v) => (
-                <div key={v.id} style={ui.rowCard}>
-                  <div>
-                    <strong>{v.name}</strong>
-                    <div style={ui.muted}>{v.dueDate} • {v.note}</div>
+              <h3 style={ui.h3}>
+                {t.vaccinesTitle} {activeCoop ? `• ${activeCoop.name}` : ""}
+              </h3>
+              {vaccines.length === 0 ? (
+                <p style={ui.muted}>{t.noCoops}</p>
+              ) : (
+                vaccines.map((v) => (
+                  <div key={v.id} style={ui.rowCard}>
+                    <div>
+                      <strong>{v.name}</strong>
+                      <div style={ui.muted}>{v.dueDate} • {v.note}</div>
+                    </div>
+                    <button onClick={() => toggleVacDone(v.id)} style={v.done ? ui.smallBtn : ui.pendingBtn}>
+                      {v.done ? t.done : t.pending}
+                    </button>
                   </div>
-                  <button onClick={() => toggleVacDone(v.id)} style={v.done ? ui.smallBtn : ui.pendingBtn}>
-                    {v.done ? t.done : t.pending}
-                  </button>
-                </div>
-              ))}
+                ))
+              )}
             </div>
-            <form onSubmit={handleAddVac} style={ui.card}>
-              <div style={ui.grid2}>
-                <input placeholder={t.addVacNamePh} value={newVacName} onChange={(e) => setNewVacName(e.target.value)} style={ui.input} required />
-                <input type="date" value={newVacDate} onChange={(e) => setNewVacDate(e.target.value)} style={ui.input} required />
-              </div>
-              <button type="submit" style={ui.btn}>{t.addVacBtn}</button>
-            </form>
+            {activeCoop && (
+              <form onSubmit={handleAddVac} style={ui.card}>
+                <div style={ui.grid2}>
+                  <input placeholder={t.addVacNamePh} value={newVacName} onChange={(e) => setNewVacName(e.target.value)} style={ui.input} required />
+                  <input type="date" value={newVacDate} onChange={(e) => setNewVacDate(e.target.value)} style={ui.input} required />
+                </div>
+                <button type="submit" style={ui.btn}>{t.addVacBtn}</button>
+              </form>
+            )}
           </div>
         )}
 
         {tab === "reports" && (
           <div style={ui.card}>
             <div style={ui.rowBetween}>
-              <h3 style={ui.h3}>{t.reportsTitle}</h3>
-              <button onClick={downloadCSV} style={ui.smallBtn}>{t.downloadExcel}</button>
+              <h3 style={ui.h3}>
+                {t.reportsTitle} {activeCoop ? `• ${activeCoop.name}` : ""}
+              </h3>
+              <button onClick={downloadCSV} style={ui.smallBtn} disabled={!filteredLogs.length}>
+                {t.downloadExcel}
+              </button>
             </div>
             <div style={ui.authTabs}>
               <button onClick={() => setReportFilter("week")} style={reportFilter === "week" ? ui.tabActive : ui.tab}>{t.week}</button>
@@ -897,6 +1081,7 @@ const ui = {
   tab: { padding: "8px 4px", borderRadius: 8, border: 0, background: "#fff", color: "#14532d", fontWeight: 600, cursor: "pointer", fontSize: 11 },
   tabActive: { padding: "8px 4px", borderRadius: 8, border: 0, background: "#166534", color: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 11 },
   main: { maxWidth: 680, margin: "0 auto", padding: 10, display: "grid", gap: 10 },
+  coopBar: { display: "grid", gridTemplateColumns: "1fr auto", gap: 8, alignItems: "center" },
   kpiGrid: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 },
   kpi: { background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #bbf7d0", display: "grid", gap: 2, fontSize: 11 },
   card: { background: "#fff", borderRadius: 14, padding: 14, border: "1px solid #e5e7eb", display: "grid", gap: 10 },
@@ -914,6 +1099,8 @@ const ui = {
   previewBox: { background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 10, padding: 12, display: "grid", gap: 8 },
   btn: { padding: 11, borderRadius: 10, border: 0, background: "#166534", color: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 13 },
   ghostBtn: { padding: 11, borderRadius: 10, border: "1px solid #cbd5e1", background: "#fff", color: "#334155", fontWeight: 600, cursor: "pointer", fontSize: 13 },
+  ghostSmall: { padding: "6px 10px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", color: "#14532d", fontWeight: 600, cursor: "pointer", fontSize: 12 },
   smallBtn: { padding: "6px 10px", borderRadius: 8, border: 0, background: "#15803d", color: "#fff", fontWeight: 600, cursor: "pointer", fontSize: 12 },
+  dangerSmall: { padding: "6px 10px", borderRadius: 8, border: 0, background: "#b91c1c", color: "#fff", fontWeight: 600, cursor: "pointer", fontSize: 12 },
   pendingBtn: { padding: "6px 10px", borderRadius: 8, border: 0, background: "#d97706", color: "#fff", fontWeight: 600, cursor: "pointer", fontSize: 12 },
 };
