@@ -1,15 +1,4 @@
 import React, { useEffect, useState } from "react";
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  orderBy,
-  query,
-  setDoc,
-  updateDoc,
-} from "firebase/firestore";
-import { db } from "./firebase.js";
 import SmartDailyLogAuto from "./components/SmartDailyLogAuto.jsx";
 
 const LOGS_PREFIX = "kukupro_smart_logs_";
@@ -18,7 +7,6 @@ const MEMBERS_KEY = "kukupro_members_v1";
 const ADMIN_PIN_KEY = "kukupro_admin_pin_v1";
 const SESSION_KEY = "kukupro_session_v1";
 const LANG_KEY = "kukupro_lang_v1";
-const SYNC_QUEUE_KEY = "kukupro_sync_queue_v1";
 
 const PAYMENT_INFO = [
   {
@@ -107,8 +95,7 @@ const COPY = {
     errAdminPin: "PIN ya Admin si sahihi.",
     active: "Active",
     approve: "Approve",
-    cloudOnline: "Firebase Sync",
-    cloudOffline: "Offline Backup",
+    localMode: "Local Storage",
     healthTitle: "Chanjo & Matibabu",
     vaccineType: "Chanjo",
     treatmentType: "Matibabu",
@@ -168,8 +155,7 @@ const COPY = {
     errAdminPin: "Invalid Admin PIN.",
     active: "Active",
     approve: "Approve",
-    cloudOnline: "Firebase Sync",
-    cloudOffline: "Offline Backup",
+    localMode: "Local Storage",
     healthTitle: "Vaccines & Treatments",
     vaccineType: "Vaccine",
     treatmentType: "Treatment",
@@ -273,7 +259,6 @@ export default function App() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [installed, setInstalled] = useState(false);
   const [copiedKey, setCopiedKey] = useState("");
-  const [cloudStatus, setCloudStatus] = useState("offline");
 
   const [currentUser, setCurrentUser] = useState(() =>
     readJson(SESSION_KEY, null)
@@ -292,7 +277,6 @@ export default function App() {
   const [healthRecords, setHealthRecords] = useState([]);
   const [members, setMembers] = useState(() => readJson(MEMBERS_KEY, []));
 
-  // Chanjo & Matibabu form state
   const [healthType, setHealthType] = useState("vaccine");
   const [healthName, setHealthName] = useState("");
   const [healthBatch, setHealthBatch] = useState("");
@@ -311,141 +295,31 @@ export default function App() {
     }
   });
 
-  const queueOp = (op) => {
-    const queue = readJson(SYNC_QUEUE_KEY, []);
-    queue.push({ ...op, queuedAt: Date.now() });
-    writeJson(SYNC_QUEUE_KEY, queue);
-  };
-
-  const flushQueue = async () => {
-    if (!db) return;
-    const queue = readJson(SYNC_QUEUE_KEY, []);
-    if (!queue.length) return;
-    const remaining = [];
-    for (const op of queue) {
-      try {
-        if (op.type === "set") {
-          await setDoc(doc(db, op.col, op.id), op.data, { merge: true });
-        } else if (op.type === "update") {
-          await updateDoc(doc(db, op.col, op.id), op.data);
-        }
-      } catch (_) {
-        remaining.push(op);
-      }
-    }
-    writeJson(SYNC_QUEUE_KEY, remaining);
-  };
-
-  const loadUserData = async (user) => {
-    if (!user) {
-      setLogs([]);
-      setHealthRecords([]);
-      return;
-    }
-    const logsKey = getLogsKeyForUser(user.id);
-    const healthKey = getHealthKeyForUser(user.id);
-    setLogs(readJson(logsKey, []));
-    setHealthRecords(readJson(healthKey, []));
-
-    if (!db) return;
-    try {
-      let cloudLogs = [];
-      try {
-        const snap = await getDocs(
-          query(collection(db, "smart_logs"), orderBy("date", "desc"))
-        );
-        cloudLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      } catch (_) {
-        const snap = await getDocs(collection(db, "smart_logs"));
-        cloudLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      }
-      const filteredLogs =
-        user.role === "admin"
-          ? cloudLogs
-          : cloudLogs.filter((item) => item.userId === user.id);
-      if (filteredLogs.length > 0) {
-        setLogs(filteredLogs);
-        writeJson(logsKey, filteredLogs);
-      }
-
-      const healthSnap = await getDocs(collection(db, "health_records"));
-      const cloudHealth = healthSnap.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      }));
-      const filteredHealth =
-        user.role === "admin"
-          ? cloudHealth
-          : cloudHealth.filter((item) => item.userId === user.id);
-      if (filteredHealth.length > 0) {
-        setHealthRecords(filteredHealth);
-        writeJson(healthKey, filteredHealth);
-      }
-
-      setCloudStatus("online");
-    } catch (_) {
-      setCloudStatus("offline");
-    }
-  };
-
-  const loadFromFirebase = async () => {
-    if (!db) return;
-    try {
-      await flushQueue();
-
-      const membersSnap = await getDocs(collection(db, "members"));
-      const cloudMembers = membersSnap.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      }));
-      if (cloudMembers.length) {
-        cloudMembers.sort((a, b) =>
-          String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
-        );
-        setMembers(cloudMembers);
-        writeJson(MEMBERS_KEY, cloudMembers);
-      }
-
-      const pinSnap = await getDoc(doc(db, "config", "admin"));
-      if (pinSnap.exists() && pinSnap.data()?.pin) {
-        const cloudPin = String(pinSnap.data().pin);
-        setAdminPin(cloudPin);
-        try {
-          localStorage.setItem(ADMIN_PIN_KEY, cloudPin);
-        } catch (_) {}
-      }
-
-      setCloudStatus("online");
-    } catch (_) {
-      setCloudStatus("offline");
-    }
-  };
-
   useEffect(() => {
-    loadFromFirebase();
-    const onOnline = () => {
-      loadFromFirebase();
-      if (currentUser) loadUserData(currentUser);
-    };
     const onBeforeInstall = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
     };
     const onInstalled = () => setInstalled(true);
-    window.addEventListener("online", onOnline);
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
-      window.removeEventListener("online", onOnline);
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
 
   useEffect(() => {
-    loadUserData(currentUser);
+    if (!currentUser) {
+      setLogs([]);
+      setHealthRecords([]);
+      setAdminUnlocked(false);
+      return;
+    }
+    setLogs(readJson(getLogsKeyForUser(currentUser.id), []));
+    setHealthRecords(readJson(getHealthKeyForUser(currentUser.id), []));
     setTab("log");
-    setAdminUnlocked(currentUser?.role === "admin");
+    setAdminUnlocked(currentUser.role === "admin");
   }, [currentUser?.id, currentUser?.role]);
 
   const handleLangChange = (nextLang) => {
@@ -484,36 +358,16 @@ export default function App() {
     setDeferredPrompt(null);
   };
 
-  const persistMember = async (entry) => {
-    const updated = [entry, ...members];
-    setMembers(updated);
-    writeJson(MEMBERS_KEY, updated);
-    try {
-      await setDoc(doc(db, "members", entry.id), entry, { merge: true });
-      setCloudStatus("online");
-    } catch (_) {
-      setCloudStatus("offline");
-      queueOp({ type: "set", col: "members", id: entry.id, data: entry });
-    }
-  };
-
-  const handleSavedLog = async (payload) => {
+  const handleSavedLog = (payload) => {
     const ownerId = currentUser?.id || "guest";
     const id = payload.id || `log_${ownerId}_${Date.now()}`;
     const item = { ...payload, id, userId: ownerId };
     const updated = [item, ...logs];
     setLogs(updated);
     writeJson(getLogsKeyForUser(ownerId), updated);
-    try {
-      await setDoc(doc(db, "smart_logs", id), item, { merge: true });
-      setCloudStatus("online");
-    } catch (_) {
-      setCloudStatus("offline");
-      queueOp({ type: "set", col: "smart_logs", id, data: item });
-    }
   };
 
-  const handleAddHealth = async (e) => {
+  const handleAddHealth = (e) => {
     e.preventDefault();
     if (!healthName.trim()) return;
     const ownerId = currentUser?.id || "guest";
@@ -534,41 +388,18 @@ export default function App() {
     setHealthName("");
     setHealthBatch("");
     setHealthNotes("");
-
-    try {
-      await setDoc(doc(db, "health_records", item.id), item, { merge: true });
-      setCloudStatus("online");
-    } catch (_) {
-      setCloudStatus("offline");
-      queueOp({ type: "set", col: "health_records", id: item.id, data: item });
-    }
   };
 
-  const toggleHealthDone = async (id) => {
+  const toggleHealthDone = (id) => {
     const ownerId = currentUser?.id || "guest";
-    const target = healthRecords.find((h) => h.id === id);
-    const nextDone = !target?.done;
     const updated = healthRecords.map((h) =>
-      h.id === id ? { ...h, done: nextDone } : h
+      h.id === id ? { ...h, done: !h.done } : h
     );
     setHealthRecords(updated);
     writeJson(getHealthKeyForUser(ownerId), updated);
-
-    try {
-      await updateDoc(doc(db, "health_records", id), { done: nextDone });
-      setCloudStatus("online");
-    } catch (_) {
-      setCloudStatus("offline");
-      queueOp({
-        type: "update",
-        col: "health_records",
-        id,
-        data: { done: nextDone },
-      });
-    }
   };
 
-  const handleAuthRegister = async (e) => {
+  const handleAuthRegister = (e) => {
     e.preventDefault();
     setAuthMsg({ type: "", text: "" });
 
@@ -598,7 +429,9 @@ export default function App() {
       createdAt: new Date().toISOString().slice(0, 10),
     };
 
-    await persistMember(newMember);
+    const updated = [newMember, ...members];
+    setMembers(updated);
+    writeJson(MEMBERS_KEY, updated);
     setAuthName("");
     setAuthPin("");
     setAuthTxRef("");
@@ -646,40 +479,21 @@ export default function App() {
     });
   };
 
-  const toggleApprove = async (id) => {
-    const target = members.find((m) => m.id === id);
-    const nextStatus = target?.status === "Active" ? "Pending" : "Active";
+  const toggleApprove = (id) => {
     const updated = members.map((m) =>
-      m.id === id ? { ...m, status: nextStatus } : m
+      m.id === id
+        ? { ...m, status: m.status === "Active" ? "Pending" : "Active" }
+        : m
     );
     setMembers(updated);
     writeJson(MEMBERS_KEY, updated);
-    try {
-      await updateDoc(doc(db, "members", id), { status: nextStatus });
-      setCloudStatus("online");
-    } catch (_) {
-      setCloudStatus("offline");
-      queueOp({
-        type: "update",
-        col: "members",
-        id,
-        data: { status: nextStatus },
-      });
-    }
   };
 
-  const handleAdminPinChange = async (nextPin) => {
+  const handleAdminPinChange = (nextPin) => {
     setAdminPin(nextPin);
     try {
       localStorage.setItem(ADMIN_PIN_KEY, nextPin);
     } catch (_) {}
-    try {
-      await setDoc(doc(db, "config", "admin"), { pin: nextPin }, { merge: true });
-      setCloudStatus("online");
-    } catch (_) {
-      setCloudStatus("offline");
-      queueOp({ type: "set", col: "config", id: "admin", data: { pin: nextPin } });
-    }
   };
 
   if (!currentUser) {
@@ -688,9 +502,7 @@ export default function App() {
         <div style={ui.authBox}>
           <div style={ui.authTopBar}>
             <LangSwitch lang={lang} onChange={handleLangChange} />
-            <span style={cloudStatus === "online" ? ui.badgeOn : ui.badgeOff}>
-              {cloudStatus === "online" ? t.cloudOnline : t.cloudOffline}
-            </span>
+            <span style={ui.badgeOff}>{t.localMode}</span>
           </div>
 
           <div style={{ textAlign: "center", display: "grid", gap: 4 }}>
@@ -871,8 +683,7 @@ export default function App() {
           <div>
             <h1 style={ui.h1}>KukuPro OS</h1>
             <div style={ui.sub}>
-              {t.welcome}, {currentUser.fullName} •{" "}
-              {cloudStatus === "online" ? t.cloudOnline : t.cloudOffline}
+              {t.welcome}, {currentUser.fullName}
             </div>
           </div>
         </div>
@@ -991,7 +802,13 @@ export default function App() {
           <div style={{ display: "grid", gap: 12 }}>
             <form onSubmit={handleAddHealth} style={ui.card}>
               <h3 style={ui.h3}>{t.healthTitle}</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: 8,
+                }}
+              >
                 <select
                   value={healthType}
                   onChange={(e) => setHealthType(e.target.value)}
@@ -1156,14 +973,6 @@ const ui = {
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
-  },
-  badgeOn: {
-    background: "#dcfce7",
-    color: "#166534",
-    fontSize: 11,
-    fontWeight: 700,
-    padding: "4px 8px",
-    borderRadius: 999,
   },
   badgeOff: {
     background: "#fef3c7",
