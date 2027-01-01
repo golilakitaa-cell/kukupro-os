@@ -60,6 +60,7 @@ const COPY = {
     register: "Jisajili",
     admin: "Admin",
     welcome: "Karibu",
+    install: "Install",
     logout: "Toka",
     tabDashboard: "Smart Log",
     tabFarm: "Mabanda",
@@ -150,6 +151,7 @@ const COPY = {
     register: "Register",
     admin: "Admin",
     welcome: "Welcome",
+    install: "Install",
     logout: "Logout",
     tabDashboard: "Smart Log",
     tabFarm: "Coops",
@@ -309,6 +311,10 @@ export default function App() {
   });
   const t = COPY[lang] || COPY.sw;
 
+  // PWA Install states
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [installed, setInstalled] = useState(false);
+
   const [currentUser, setCurrentUser] = useState(() => readJson(SESSION_KEY, null));
   const isAdmin = currentUser?.role === "admin";
   const [tab, setTab] = useState("dashboard");
@@ -373,10 +379,34 @@ export default function App() {
   // Report filter
   const [reportFilter, setReportFilter] = useState("all");
 
+  // Listen for PWA install prompt
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+    const onInstalled = () => {
+      setInstalled(true);
+      setDeferredPrompt(null);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  const triggerInstall = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    setDeferredPrompt(null);
+  };
+
   useEffect(() => {
     if (!currentUser) return;
     let loadedFarms = readJson(farmsKey, []);
-    // Migrate single legacy farm if present
     if (!loadedFarms.length) {
       const legacy = readJson(`kukupro_farm_${userId}`, null);
       if (legacy && (legacy.name || coopBirdCount(legacy) > 0)) {
@@ -750,6 +780,12 @@ export default function App() {
               <button type="submit" style={ui.btn}>{t.openAdmin}</button>
             </form>
           )}
+
+          {!installed && deferredPrompt && (
+            <button type="button" onClick={triggerInstall} style={ui.installWide}>
+              {t.install} KukuPro OS
+            </button>
+          )}
         </div>
       </div>
     );
@@ -769,6 +805,11 @@ export default function App() {
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <LangSwitch lang={lang} onChange={handleLangChange} />
+          {!installed && deferredPrompt && (
+            <button type="button" onClick={triggerInstall} style={ui.topBtn}>
+              {t.install}
+            </button>
+          )}
           <button onClick={() => saveSession(null)} style={ui.topBtn}>{t.logout}</button>
         </div>
       </header>
@@ -1072,6 +1113,7 @@ const ui = {
   payCard: { background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 12, padding: 10, display: "grid", gap: 6 },
   payItem: { background: "#fff", border: "1px solid #dcfce7", borderRadius: 8, padding: "8px 10px", display: "flex", justifyContent: "space-between", alignItems: "center" },
   copyBtn: { padding: "6px 10px", borderRadius: 6, border: 0, background: "#166534", color: "#fff", fontSize: 11, fontWeight: 600, cursor: "pointer" },
+  installWide: { padding: 10, borderRadius: 10, border: "1px solid #bbf7d0", background: "#dcfce7", color: "#14532d", fontWeight: 700, cursor: "pointer", fontSize: 13 },
   errBox: { background: "#fee2e2", color: "#991b1b", padding: 10, borderRadius: 8, fontSize: 12, fontWeight: 600 },
   okBox: { background: "#dcfce7", color: "#166534", padding: 10, borderRadius: 8, fontSize: 12, fontWeight: 600 },
   page: { minHeight: "100vh", background: "#f0fdf4", fontFamily: "system-ui, sans-serif", color: "#0f172a" },
