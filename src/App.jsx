@@ -13,6 +13,7 @@ import { db } from "./firebase.js";
 import SmartDailyLogAuto from "./components/SmartDailyLogAuto.jsx";
 
 const LOGS_PREFIX = "kukupro_smart_logs_";
+const HEALTH_PREFIX = "kukupro_health_";
 const MEMBERS_KEY = "kukupro_members_v1";
 const ADMIN_PIN_KEY = "kukupro_admin_pin_v1";
 const SESSION_KEY = "kukupro_session_v1";
@@ -69,7 +70,7 @@ const COPY = {
     logout: "Toka",
     smartLog: "Smart Log",
     history: "Historia",
-    membership: "Uanachama",
+    health: "Chanjo & Matibabu",
     eggs: "Mayai",
     sales: "Mauzo",
     expense: "Gharama",
@@ -80,12 +81,10 @@ const COPY = {
     phonePh: "Namba ya simu (mf. 0719...)",
     pinPh: "PIN yako",
     createPinPh: "Tengeneza PIN (angalau 4)",
-    defaultPinPh: "PIN (default 1234)",
     fullNamePh: "Jina kamili",
     txRefPh: "Namba ya muamala / Kumbukumbu",
     enterDashboard: "Ingia Dashboard",
     submitRegister: "Tuma Usajili",
-    submitMembership: "Tuma Ombi la Uanachama",
     openAdmin: "Fungua Admin",
     adminPinPh: "PIN ya Admin",
     adminLoginTitle: "Ingia Admin",
@@ -110,6 +109,17 @@ const COPY = {
     approve: "Approve",
     cloudOnline: "Firebase Sync",
     cloudOffline: "Offline Backup",
+    healthTitle: "Chanjo & Matibabu",
+    vaccineType: "Chanjo",
+    treatmentType: "Matibabu",
+    healthNamePh: "Jina la chanjo au dawa (mf. Newcastle / Tylosin)",
+    batchPh: "Kundi / Banda (mf. Kienyeji)",
+    nextDateLabel: "Tarehe inayofuata",
+    healthNotesPh: "Maelezo / Kipimo (hiari)",
+    saveHealth: "Hifadhi Ratiba / Matibabu",
+    noHealth: "Hakuna rekodi za chanjo au matibabu bado.",
+    done: "Imekamilika",
+    pending: "Inasubiri",
   },
   en: {
     subtitle: "Register or Sign in to open Dashboard",
@@ -121,7 +131,7 @@ const COPY = {
     logout: "Logout",
     smartLog: "Smart Log",
     history: "History",
-    membership: "Membership",
+    health: "Vaccines & Care",
     eggs: "Eggs",
     sales: "Sales",
     expense: "Expenses",
@@ -132,12 +142,10 @@ const COPY = {
     phonePh: "Phone number (e.g. 0719...)",
     pinPh: "Your PIN",
     createPinPh: "Create PIN (at least 4 digits)",
-    defaultPinPh: "PIN (default 1234)",
     fullNamePh: "Full name",
     txRefPh: "Transaction / Reference ID",
     enterDashboard: "Enter Dashboard",
     submitRegister: "Submit Registration",
-    submitMembership: "Submit Membership Request",
     openAdmin: "Unlock Admin",
     adminPinPh: "Admin PIN",
     adminLoginTitle: "Admin Login",
@@ -162,6 +170,17 @@ const COPY = {
     approve: "Approve",
     cloudOnline: "Firebase Sync",
     cloudOffline: "Offline Backup",
+    healthTitle: "Vaccines & Treatments",
+    vaccineType: "Vaccine",
+    treatmentType: "Treatment",
+    healthNamePh: "Vaccine or medicine name (e.g. Newcastle / Tylosin)",
+    batchPh: "Batch / Coop (e.g. Broiler)",
+    nextDateLabel: "Next scheduled date",
+    healthNotesPh: "Notes / Dosage (optional)",
+    saveHealth: "Save Vaccine / Treatment",
+    noHealth: "No vaccine or treatment records yet.",
+    done: "Done",
+    pending: "Pending",
   },
 };
 
@@ -182,6 +201,10 @@ function writeJson(key, value) {
 
 function getLogsKeyForUser(userId) {
   return `${LOGS_PREFIX}${userId || "guest"}`;
+}
+
+function getHealthKeyForUser(userId) {
+  return `${HEALTH_PREFIX}${userId || "guest"}`;
 }
 
 function PaymentBox({ lang, t, copiedKey, onCopy }) {
@@ -266,7 +289,17 @@ export default function App() {
   const [authMsg, setAuthMsg] = useState({ type: "", text: "" });
 
   const [logs, setLogs] = useState([]);
+  const [healthRecords, setHealthRecords] = useState([]);
   const [members, setMembers] = useState(() => readJson(MEMBERS_KEY, []));
+
+  // Chanjo & Matibabu form state
+  const [healthType, setHealthType] = useState("vaccine");
+  const [healthName, setHealthName] = useState("");
+  const [healthBatch, setHealthBatch] = useState("");
+  const [healthDate, setHealthDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [healthNotes, setHealthNotes] = useState("");
 
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [adminInput, setAdminInput] = useState("");
@@ -277,12 +310,6 @@ export default function App() {
       return "0719181355";
     }
   });
-
-  const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [pin, setPin] = useState("");
-  const [plan, setPlan] = useState("Mwezi (10,000 TZS)");
-  const [txRef, setTxRef] = useState("");
 
   const queueOp = (op) => {
     const queue = readJson(SYNC_QUEUE_KEY, []);
@@ -309,14 +336,16 @@ export default function App() {
     writeJson(SYNC_QUEUE_KEY, remaining);
   };
 
-  const loadLogsForUser = async (user) => {
+  const loadUserData = async (user) => {
     if (!user) {
       setLogs([]);
+      setHealthRecords([]);
       return;
     }
-    const key = getLogsKeyForUser(user.id);
-    const localLogs = readJson(key, []);
-    setLogs(localLogs);
+    const logsKey = getLogsKeyForUser(user.id);
+    const healthKey = getHealthKeyForUser(user.id);
+    setLogs(readJson(logsKey, []));
+    setHealthRecords(readJson(healthKey, []));
 
     if (!db) return;
     try {
@@ -330,16 +359,29 @@ export default function App() {
         const snap = await getDocs(collection(db, "smart_logs"));
         cloudLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       }
-
-      const filtered =
+      const filteredLogs =
         user.role === "admin"
           ? cloudLogs
           : cloudLogs.filter((item) => item.userId === user.id);
-
-      if (filtered.length > 0) {
-        setLogs(filtered);
-        writeJson(key, filtered);
+      if (filteredLogs.length > 0) {
+        setLogs(filteredLogs);
+        writeJson(logsKey, filteredLogs);
       }
+
+      const healthSnap = await getDocs(collection(db, "health_records"));
+      const cloudHealth = healthSnap.docs.map((d) => ({
+        id: d.id,
+        ...d.data(),
+      }));
+      const filteredHealth =
+        user.role === "admin"
+          ? cloudHealth
+          : cloudHealth.filter((item) => item.userId === user.id);
+      if (filteredHealth.length > 0) {
+        setHealthRecords(filteredHealth);
+        writeJson(healthKey, filteredHealth);
+      }
+
       setCloudStatus("online");
     } catch (_) {
       setCloudStatus("offline");
@@ -383,7 +425,7 @@ export default function App() {
     loadFromFirebase();
     const onOnline = () => {
       loadFromFirebase();
-      if (currentUser) loadLogsForUser(currentUser);
+      if (currentUser) loadUserData(currentUser);
     };
     const onBeforeInstall = (e) => {
       e.preventDefault();
@@ -401,7 +443,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    loadLogsForUser(currentUser);
+    loadUserData(currentUser);
     setTab("log");
     setAdminUnlocked(currentUser?.role === "admin");
   }, [currentUser?.id, currentUser?.role]);
@@ -468,6 +510,61 @@ export default function App() {
     } catch (_) {
       setCloudStatus("offline");
       queueOp({ type: "set", col: "smart_logs", id, data: item });
+    }
+  };
+
+  const handleAddHealth = async (e) => {
+    e.preventDefault();
+    if (!healthName.trim()) return;
+    const ownerId = currentUser?.id || "guest";
+    const item = {
+      id: `hl_${ownerId}_${Date.now()}`,
+      userId: ownerId,
+      type: healthType,
+      name: healthName.trim(),
+      batch: healthBatch.trim() || "General",
+      nextDate: healthDate,
+      notes: healthNotes.trim(),
+      done: false,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    const updated = [item, ...healthRecords];
+    setHealthRecords(updated);
+    writeJson(getHealthKeyForUser(ownerId), updated);
+    setHealthName("");
+    setHealthBatch("");
+    setHealthNotes("");
+
+    try {
+      await setDoc(doc(db, "health_records", item.id), item, { merge: true });
+      setCloudStatus("online");
+    } catch (_) {
+      setCloudStatus("offline");
+      queueOp({ type: "set", col: "health_records", id: item.id, data: item });
+    }
+  };
+
+  const toggleHealthDone = async (id) => {
+    const ownerId = currentUser?.id || "guest";
+    const target = healthRecords.find((h) => h.id === id);
+    const nextDone = !target?.done;
+    const updated = healthRecords.map((h) =>
+      h.id === id ? { ...h, done: nextDone } : h
+    );
+    setHealthRecords(updated);
+    writeJson(getHealthKeyForUser(ownerId), updated);
+
+    try {
+      await updateDoc(doc(db, "health_records", id), { done: nextDone });
+      setCloudStatus("online");
+    } catch (_) {
+      setCloudStatus("offline");
+      queueOp({
+        type: "update",
+        col: "health_records",
+        id,
+        data: { done: nextDone },
+      });
     }
   };
 
@@ -547,28 +644,6 @@ export default function App() {
       phone: adminPin,
       role: "admin",
     });
-  };
-
-  const handleRegister = async (e) => {
-    e.preventDefault();
-    if (!fullName.trim() || !phone.trim()) return;
-    const entry = {
-      id: `m_${Date.now()}`,
-      fullName: fullName.trim(),
-      phone: phone.trim(),
-      pin: pin.trim() || "1234",
-      plan,
-      txRef: txRef.trim() || "PENDING",
-      status: "Pending",
-      role: "member",
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
-    await persistMember(entry);
-    setFullName("");
-    setPhone("");
-    setPin("");
-    setTxRef("");
-    if (isAdmin) setTab("admin");
   };
 
   const toggleApprove = async (id) => {
@@ -839,10 +914,10 @@ export default function App() {
           {t.history} ({logs.length})
         </button>
         <button
-          onClick={() => setTab("join")}
-          style={tab === "join" ? ui.tabActive : ui.tab}
+          onClick={() => setTab("health")}
+          style={tab === "health" ? ui.tabActive : ui.tab}
         >
-          {t.membership}
+          {t.health} ({healthRecords.length})
         </button>
         {isAdmin && (
           <button
@@ -912,54 +987,79 @@ export default function App() {
           </div>
         )}
 
-        {tab === "join" && (
-          <form onSubmit={handleRegister} style={ui.card}>
-            <h3 style={ui.h3}>{t.membership}</h3>
-            <PaymentBox
-              lang={lang}
-              t={t}
-              copiedKey={copiedKey}
-              onCopy={handleCopy}
-            />
-            <input
-              placeholder={t.fullNamePh}
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              style={ui.input}
-              required
-            />
-            <input
-              placeholder={t.phonePh}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              style={ui.input}
-              required
-            />
-            <input
-              type="password"
-              placeholder={t.defaultPinPh}
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              style={ui.input}
-            />
-            <select
-              value={plan}
-              onChange={(e) => setPlan(e.target.value)}
-              style={ui.input}
-            >
-              <option value="Mwezi (10,000 TZS)">{t.planMonth}</option>
-              <option value="Mwaka (100,000 TZS)">{t.planYear}</option>
-            </select>
-            <input
-              placeholder={t.txRefPh}
-              value={txRef}
-              onChange={(e) => setTxRef(e.target.value)}
-              style={ui.input}
-            />
-            <button type="submit" style={ui.btn}>
-              {t.submitMembership}
-            </button>
-          </form>
+        {tab === "health" && (
+          <div style={{ display: "grid", gap: 12 }}>
+            <form onSubmit={handleAddHealth} style={ui.card}>
+              <h3 style={ui.h3}>{t.healthTitle}</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <select
+                  value={healthType}
+                  onChange={(e) => setHealthType(e.target.value)}
+                  style={ui.input}
+                >
+                  <option value="vaccine">{t.vaccineType}</option>
+                  <option value="treatment">{t.treatmentType}</option>
+                </select>
+                <input
+                  type="date"
+                  value={healthDate}
+                  onChange={(e) => setHealthDate(e.target.value)}
+                  style={ui.input}
+                  required
+                />
+              </div>
+              <input
+                placeholder={t.healthNamePh}
+                value={healthName}
+                onChange={(e) => setHealthName(e.target.value)}
+                style={ui.input}
+                required
+              />
+              <input
+                placeholder={t.batchPh}
+                value={healthBatch}
+                onChange={(e) => setHealthBatch(e.target.value)}
+                style={ui.input}
+              />
+              <input
+                placeholder={t.healthNotesPh}
+                value={healthNotes}
+                onChange={(e) => setHealthNotes(e.target.value)}
+                style={ui.input}
+              />
+              <button type="submit" style={ui.btn}>
+                {t.saveHealth}
+              </button>
+            </form>
+
+            <div style={ui.card}>
+              {healthRecords.length === 0 ? (
+                <p style={ui.muted}>{t.noHealth}</p>
+              ) : (
+                healthRecords.map((h) => (
+                  <div key={h.id} style={ui.rowCard}>
+                    <div>
+                      <strong>{h.name}</strong> •{" "}
+                      <span style={ui.muted}>
+                        {h.type === "vaccine" ? t.vaccineType : t.treatmentType}
+                      </span>
+                      <div style={ui.muted}>
+                        {h.batch} • {t.nextDateLabel}: {h.nextDate}
+                      </div>
+                      {h.notes && <div style={ui.muted}>{h.notes}</div>}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleHealthDone(h.id)}
+                      style={h.done ? ui.smallBtn : ui.pendingBtn}
+                    >
+                      {h.done ? t.done : t.pending}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         )}
 
         {tab === "admin" && isAdmin && (
@@ -1272,6 +1372,16 @@ const ui = {
     borderRadius: 8,
     border: 0,
     background: "#15803d",
+    color: "#fff",
+    fontWeight: 600,
+    cursor: "pointer",
+    fontSize: 12,
+  },
+  pendingBtn: {
+    padding: "6px 10px",
+    borderRadius: 8,
+    border: 0,
+    background: "#d97706",
     color: "#fff",
     fontWeight: 600,
     cursor: "pointer",
